@@ -369,6 +369,7 @@ if (typeof window !== 'undefined' && window.K) {
   K("Marge par mois", "Margin by month", "Margine per mese", "Margen por mes", "Marge pro Monat");
   K("Même en comptant les {a} de stock ajouté, le mois reste bénéficiaire : {b}.", "Even counting the {a} of stock added, the month stays profitable: {b}.", "Anche contando i {a} di stock aggiunto, il mese resta in utile: {b}.", "Incluso contando los {a} de stock añadido, el mes sigue con beneficio: {b}.", "Selbst mit den {a} neuem Bestand bleibt der Monat im Plus: {b}.");
   K("Mise sur {c} : c'est ce qui rapporte le plus. Publie-en davantage.", "Bet on {c}: it pays the most. Publish more of it.", "Punta su {c}: è ciò che rende di più. Pubblicane di più.", "Apuesta por {c}: es lo que más rinde. Publica más.", "Setze auf {c}: Es bringt am meisten. Veröffentliche mehr davon.");
+  K("Durée des ventes", "Selling time", "Durata delle vendite", "Duración de las ventas", "Verkaufsdauer");
   K("Moins de 15 jours", "Under 15 days", "Meno di 15 giorni", "Menos de 15 días", "Weniger als 15 Tage");
   K("Nombre de ventes {l}", "Number of sales {l}", "Numero di vendite {l}", "Número de ventas {l}", "Anzahl Verkäufe {l}");
   K("Panier moyen en hausse de {p} % ({a}).", "Average basket up {p} % ({a}).", "Carrello medio in crescita del {p} % ({a}).", "Cesta media al alza un {p} % ({a}).", "Durchschnittlicher Warenkorb um {p} % gestiegen ({a}).");
