@@ -82,7 +82,8 @@ describe('Rapport du mois', () => {
     expect(vide.s.n).toBe(0);
     expect(vide.ameliorer.length).toBeGreaterThan(0);
     const m = loc(), pm = (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); })();
-    app.P.slice(0, 5).forEach((p, i) => app.save(Object.assign({}, p, { statut: 'Vendu', dv: pm + '-10', pv: 20, achat: 5, frais: 1, entree: pm + '-01' })));
+    /* le mois en cours est comparé à la même période du mois précédent : des ventes le 1er comptent quel que soit le jour du test */
+    app.P.slice(0, 5).forEach((p, i) => app.save(Object.assign({}, p, { statut: 'Vendu', dv: pm + '-01', pv: 20, achat: 5, frais: 1, entree: pm + '-01' })));
     app.P.slice(5, 14).forEach(p => app.save(Object.assign({}, p, { statut: 'Vendu', dv: m + '-01', pv: 60, achat: 10, frais: 2, entree: pm + '-01' })));
     const a = E.analyse(pm.replace(/.*/, m));
     expect(a.k.ca).toBeGreaterThan(10);

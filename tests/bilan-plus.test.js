@@ -59,6 +59,8 @@ describe('Bilan : saisonnalité', () => {
 describe('Bilan : objectifs par indicateur', () => {
   it('sans objectif, la carte propose d\'en fixer ; avec, elle donne l\'état de chacun', () => {
     app.renderDash(); expect(document.querySelector('#dsh .bobj [data-obj]')).toBeTruthy(); expect(X.objState()).toEqual([]);
+    /* des ventes rentables ce mois-ci, quel que soit le jour où le test tourne (le 1er du mois, les données de démonstration n'en ont pas encore) */
+    const m0 = ym(); app.P.filter(p => p.statut === 'Disponible').slice(0, 1).forEach(x => app.save(Object.assign({}, x, { statut: 'Vendu', dv: jour(m0, 1), pv: 40, achat: 5, frais: 1 })));
     app.setCfg({ objx: { ventes: 100, marge: 10, delai: 1 } }, true);
     const L = X.objState(); expect(L.map(x => x.k)).toEqual(['ventes', 'marge', 'delai']);
     const v = L.find(x => x.k === 'ventes'); expect(['late', 'pace', 'ok']).toContain(v.s); expect(v.s).toBe('late');
@@ -102,8 +104,9 @@ describe('Bilan : résumé en une phrase et rappel du rapport', () => {
 
 describe('Analyse de chaque ballot', () => {
   const faire = () => {
-    const m = mAgo(1), L = app.P.slice(0, 6);
-    L.forEach((p, i) => app.save(Object.assign({}, p, { ballot: 'Ballot test', achat: 20, entree: jour(m, 2), statut: i < 3 ? 'Vendu' : 'Disponible', dv: i < 3 ? jour(m, 10 + i) : '', pv: i < 3 ? 60 : 0, frais: i < 3 ? 5 : 0, pub: i >= 3 ? jour(m, 4) : p.pub })));
+    /* publiées il y a 35 jours : « en ligne depuis 30 jours ou plus » quel que soit le jour où le test tourne */
+    const m = mAgo(1), L = app.P.slice(0, 6), pub35 = new Date(Date.now() - 35 * 864e5).toISOString().slice(0, 10);
+    L.forEach((p, i) => app.save(Object.assign({}, p, { ballot: 'Ballot test', achat: 20, entree: jour(m, 2), statut: i < 3 ? 'Vendu' : 'Disponible', dv: i < 3 ? jour(m, 10 + i) : '', pv: i < 3 ? 60 : 0, frais: i < 3 ? 5 : 0, pub: i >= 3 ? pub35 : p.pub })));
   };
   it('détail : coût, encaissé, projection, point mort', () => {
     faire(); const b = X.ballotDetail('Ballot test');
