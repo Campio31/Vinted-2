@@ -47,7 +47,7 @@ describe('plateformes au choix', () => {
     const txt = $('cfgc').textContent;
     expect(txt).toContain(t('Plateforme {n}', { n: 1 }));
     expect(txt).toContain(t('Plateforme {n}', { n: 2 }));
-    expect(txt).not.toMatch(/Vinted|TikTok/);
+    expect(txt.replace(/Vinted Go/g, '')).not.toMatch(/Vinted|TikTok/);   /* « Vinted Go » est un transporteur, pas une plateforme de vente */
     expect($('lgc').textContent).not.toMatch(/Vinted/);
   });
 
@@ -96,8 +96,9 @@ describe('réglages et outils échangent leur place', () => {
     expect(app.view).toBe('set');
     document.querySelector('#nav [data-v="tools"]').click();
     expect(app.view).toBe('tools');
-    expect($('ttl').textContent).toBe(t('Outils'));
-    expect(document.querySelectorAll('#tv .tool').length).toBeGreaterThan(5);
+    /* v72 : le 5e onglet est « Extension » (Vinted et TikTok Live) ; les outils sont en haut de Stock, Vente et Bilan */
+    expect($('ttl').textContent).toBe(t('Extension'));
+    expect([...document.querySelectorAll('#tv .tool')].map(b => b.dataset.tool)).toEqual(['vinted', 'tiktok']);
   });
 });
 

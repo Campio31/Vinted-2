@@ -116,7 +116,8 @@ describe('comptes de vente : déclaration URSSAF', () => {
     const attendu = app.P.filter(p => { const d = fin.finDate(p); return d && d.startsWith(y) && d <= jour(0) && app.countsForFisc(p); }).reduce((a, p) => a + (p.pv || 0), 0);
     await app.openTool('fisc'); await tick(30);
     /* le gros chiffre est affiché en deux morceaux (euros, centimes) : on compare les chiffres seuls, en centimes */
-    expect(document.querySelector('#shc .gbig').textContent.replace(/\D/g, '')).toBe(String(Math.round(attendu * 100)));
+    expect(document.querySelector('.bfisc .gbig').textContent.replace(/\D/g, '')).toBe(String(Math.round(attendu * 100)));
+    app.openRapports('fisc'); await tick(20);
     expect($('shc').textContent).toMatch(/Vinted pro/);
     expect($('shc').textContent).toMatch(/Vinted perso/);
   });
@@ -128,9 +129,9 @@ describe('comptes de vente : Vente et Bilan', () => {
     nav.go('sales'); app.salesFilter('all'); await tick(30);
     $('sflt').querySelector('[data-sfadv]').click();
     expect($('shc').querySelectorAll('[data-fg="cf"]').length).toBe(2);
-    const tout = $('slst').querySelectorAll('.li').length;
+    const tout = $('slst').querySelectorAll('[data-sid]').length;
     $('shc').querySelector('[data-fg="cf"][data-fv="cperso"]').click(); await tick(20); document.getElementById('fl_ok').click();
-    const n = $('slst').querySelectorAll('.li').length;
+    const n = $('slst').querySelectorAll('[data-sid]').length;
     expect(n).toBeGreaterThan(0);
     expect(n).toBeLessThan(tout);
     $('sflt').querySelector('[data-sf="all"]').click(); await tick(20);
@@ -141,7 +142,13 @@ describe('comptes de vente : Vente et Bilan', () => {
     $('per').querySelector('[data-badv]').click();
     expect($('shc').querySelectorAll('[data-fg="cf"]').length).toBe(2);
     document.getElementById('fl_ok').click();
-    expect($('dsh').textContent).toMatch(/Par compte|By account/);
+    expect($('dsh').querySelector('[data-pgb="cpt"]')).not.toBeNull();
+    /* v96 : une seule carte ; la pastille « Compte » la fait passer des plateformes aux comptes */
+    expect($('dsh').querySelectorAll('[data-pgb]').length).toBe(2);
+    $('dsh').querySelector('[data-pgb="cpt"]').click(); await tick(10);
+    expect($('dsh').querySelector('[data-pgb="cpt"]').classList.contains('on')).toBe(true);
+    expect($('dsh').querySelector('[data-pgb]').closest('.card').querySelector('h3').textContent).toBe(t('Par compte'));
+    $('dsh').querySelector('[data-pgb="pf"]').click(); await tick(10);
     const hero = () => $('dsh').querySelector('.hero .s').textContent;
     const tout = hero();
     $('per').querySelector('[data-badv]').click(); $('shc').querySelector('[data-fg="cf"][data-fv="cperso"]').click(); await tick(20); document.getElementById('fl_ok').click();

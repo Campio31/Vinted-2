@@ -42,27 +42,39 @@ describe('Ma journée : le moteur de tâches', () => {
 });
 
 describe('Ma journée : écran', () => {
-  it('la carte est en haut du Bilan et remplace le coach', async () => {
-    nav.go('dash'); app.renderDash(); await tick(20);
-    const first = $('dsh').firstElementChild;
-    expect(first.classList.contains('ap')).toBe(true);
+  /* v74 : « À faire » est le premier bouton de la barre d'outils de Stock, Vente et Bilan ; il ouvre les tâches de l'onglet dans une fenêtre */
+  it('un bouton « À faire » en tête des outils de Stock, Vente et Bilan, avec le nombre de tâches ; plus de coach', async () => {
+    nav.go('dash'); app.renderAll(); await tick(20);
+    for (const g of ['list', 'sales', 'dash']) {
+      const b = $('v-' + g).querySelector(':scope > .tstrip > .tsb:first-child');
+      expect(b.dataset.todoOpen, g).toBe(g);
+      expect(b.textContent, g).toContain(t('À faire'));
+      const n = app.todoCount(g), em = b.querySelector('[data-todo-n]');
+      expect(em.hidden, g).toBe(!n);
+      if (n) expect(em.textContent, g).toBe(String(n));
+    }
+    expect(document.querySelector('#v-list > .todoh, #v-sales > .todoh, #v-dash > .todoh')).toBeNull();
     expect($('dsh').querySelector('.coachc')).toBeNull();
-    expect(first.querySelectorAll('.apt').length).toBeGreaterThan(0);
-    expect(first.textContent).toContain(t('Ma journée'));
+    expect($('dsh').querySelector('.ap')).toBeNull();
+    $('v-list').querySelector('[data-todo-open="list"]').click(); await tick(10);
+    expect($('sheet').hidden).toBe(false);
+    expect($('shc').querySelectorAll('.todoh .apt').length).toBe(app.todoCount('list'));
+    $('sheet').hidden = true;
   });
 
   it('un lot s\'ouvre, se décoche, s\'applique, s\'inscrit au journal et s\'annule', async () => {
     clean();
     const a = mk('ap-a', { statut: 'Disponible', pub: undefined }), b = mk('ap-b', { statut: 'Disponible', pub: undefined });
-    nav.go('dash'); app.renderDash(); await tick(20);
-    $('dsh').querySelector('[data-ap="open:pub"]').click(); await tick(20);
-    const cb = [...$('dsh').querySelectorAll('[data-aps]')];
+    nav.go('list'); app.renderAll(); app.openTodo('list'); await tick(20);
+    const box = $('shc');
+    box.querySelector('[data-ap="open:pub"]').click(); await tick(20);
+    const cb = [...box.querySelectorAll('[data-aps]')];
     expect(cb.length).toBeGreaterThan(1);
     expect(cb.length).toBeLessThanOrEqual(5);
     const exclu = cb.find(c => c.dataset.aps === 'ap-b');
     if (exclu) { exclu.checked = false; exclu.dispatchEvent(new Event('change', { bubbles: true })); await tick(20); }
     const avant = app.P.filter(p => !p.pub && p.statut === 'Disponible').length;
-    $('dsh').querySelector('[data-ap="do:pub"]').click(); await tick(40);
+    box.querySelector('[data-ap="do:pub"]').click(); await tick(40);
     expect(app.P.find(p => p.id === 'ap-a').pub).toBe(today());
     if (exclu) expect(app.P.find(p => p.id === 'ap-b').pub).toBeUndefined();
     expect(app.P.filter(p => !p.pub && p.statut === 'Disponible').length).toBeLessThan(avant);
@@ -89,12 +101,17 @@ describe('Ma journée : écran', () => {
   it('trois niveaux : Manuel ne propose aucun lot, Automatique encadré n\'est pas encore disponible', async () => {
     clean(); mk('ap-m', { statut: 'Disponible', pub: undefined });
     app.setCfg({ apMode: 'manual' });
-    nav.go('dash'); app.renderDash(); await tick(20);
-    expect($('dsh').querySelector('[data-ap^="open:"]')).toBeNull();
-    expect($('dsh').querySelector('[data-ap="mode:auto"]').disabled).toBe(true);
-    $('dsh').querySelector('[data-ap="mode:assist"]').click(); await tick(20);
+    nav.go('dash'); app.renderAll(); app.openTodo('list'); await tick(20);
+    expect($('shc').querySelector('.todoh [data-ap^="open:"]')).toBeNull();
+    /* les réglages de Syno ne sont que dans les tâches du Bilan */
+    expect($('shc').querySelector('.todoh [data-ap^="mode:"]')).toBeNull();
+    app.openTodo('dash'); await tick(10);
+    expect($('shc').querySelector('.todoh [data-ap="mode:auto"]').disabled).toBe(true);
+    $('shc').querySelector('.todoh [data-ap="mode:assist"]').click(); await tick(20);
     expect(app.cfg.apMode).toBe('assist');
-    expect($('dsh').querySelector('[data-ap^="open:"]')).toBeTruthy();
+    app.openTodo('list'); await tick(10);
+    expect($('shc').querySelector('.todoh [data-ap^="open:"]')).toBeTruthy();
+    $('sheet').hidden = true;
     clean();
   });
 });

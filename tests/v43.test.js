@@ -33,10 +33,12 @@ describe('v43 : outils, corbeille, Bilan', () => {
   it('les trois premiers des catégories et des marques sont en or, argent, bronze', async () => {
     app.period = 0; app.renderDash(); await tick(30);
     const card = t => [...$('dsh').querySelectorAll('.card')].find(c => (c.querySelector('h3') || {}).textContent === t);
-    for (const titre of ['Par catégorie', 'Meilleures marques']) {
-      const c = card(I18N.lang === 'fr' ? titre : t(titre));
-      expect(c, titre).toBeTruthy();
-      const rows = [...c.querySelectorAll('.hb')];
+    /* v80 : « Ce qui se vend » remplace « Par catégorie » et « Meilleures marques » : classement par catégorie, marque ou taille */
+    for (const by of ['cat', 'marque']) {
+      localStorage.setItem('csvBy', JSON.stringify(by)); app.renderDash();
+      const c = card(I18N.lang === 'fr' ? 'Ce qui se vend' : t('Ce qui se vend'));
+      expect(c, by).toBeTruthy(); expect(c.querySelector(`[data-csv="${by}"]`).classList.contains('on')).toBe(true);
+      const rows = [...c.querySelectorAll('.svr:not(.sh)')];
       expect(rows[0].classList.contains('md-gold')).toBe(true);
       if (rows[1]) expect(rows[1].classList.contains('md-silver')).toBe(true);
       if (rows[2]) expect(rows[2].classList.contains('md-bronze')).toBe(true);
@@ -124,45 +126,53 @@ describe('v43 : Stock en vitrine, Vente en tuiles', () => {
     expect(t0.querySelector('.ph .ov .ti[data-id]')).not.toBeNull();
     expect(t0.querySelector('.bd .vb')).not.toBeNull();
   });
-  it('la Vente a quatre tuiles et compare à la période précédente quand une période est choisie', async () => {
-    nav.go('sales'); app.salesFilter('all'); await tick(30);
-    expect($('ssum').querySelectorAll('.sgt .stt')).toHaveLength(4);
-    expect($('ssum').querySelector('.sev')).toBeNull();
+  /* v73 : la Vente a la même présentation que le Stock (tuiles photo ou liste) et plus de 4 indicateurs en haut */
+  it('la Vente est en tuiles comme le Stock, sans indicateurs en haut ; la période filtre toujours', async () => {
+    nav.go('sales'); app.salesFilter('all'); app.renderSales(); await tick(30);
+    expect($('ssum').querySelector('.stt, .sgt')).toBeNull();
+    expect($('slst').classList.contains('grid')).toBe(true);
+    const tl = $('slst').querySelectorAll('.tl.vit[data-sid]');
+    expect(tl.length).toBeGreaterThan(0);
+    $('sflt').querySelector('[data-slm="list"]').click(); await tick(10);
+    expect($('slst').classList.contains('grid')).toBe(false);
+    expect($('slst').querySelectorAll('.li[data-sid]').length).toBe(tl.length);
+    $('sflt').querySelector('[data-slm="grid"]').click(); await tick(10);
     $('sflt').querySelector('[data-sfadv]').click(); await tick(10);
     const m = $('shc').querySelector('[data-fg="per"][data-fv="30"]');
     expect(m).not.toBeNull();
     m.click(); $('fl_ok').click(); await tick(20);
-    expect($('ssum').querySelector('.sgc')).not.toBeNull();
+    expect($('slst').querySelector('.fact [data-fclr="per"]')).toBeTruthy();
     $('sflt').querySelector('[data-sf="all"]').click(); await tick(10);
   });
 });
 
-describe('v43 : Ma journée, tâches à glisser', () => {
+/* v74 : les tâches s'ouvrent depuis le bouton « À faire » de la barre d'outils (ici le Stock) */
+describe('v43 → v73 : tâches à glisser dans « À faire »', () => {
   it('une tâche reportée à demain disparaît, puis on peut les remettre', async () => {
-    nav.go('dash'); app.renderDash(); await tick(30);
-    const w = $('dsh').querySelector('.apw');
+    nav.go('list'); app.renderAll(); app.openTodo('list'); await tick(30);
+    const w = $('shc').querySelector('.apw');
     expect(w).not.toBeNull();
     expect(w.querySelector('.apbg')).not.toBeNull();
-    const avant = $('dsh').querySelectorAll('.apw').length, id = w.dataset.tid;
+    const avant = $('shc').querySelectorAll('.apw').length, id = w.dataset.tid;
     w.querySelector('.apz').click(); await tick(20);
-    expect($('dsh').querySelectorAll('.apw').length).toBe(avant - 1);
-    expect($('dsh').querySelector(`.apw[data-tid="${id}"]`)).toBeNull();
-    expect($('dsh').querySelector('.apsn')).not.toBeNull();
-    $('dsh').querySelector('[data-ap="unsnooze"]').click(); await tick(20);
-    expect($('dsh').querySelectorAll('.apw').length).toBe(avant);
+    expect($('shc').querySelectorAll('.apw').length).toBe(avant - 1);
+    expect($('shc').querySelector(`.apw[data-tid="${id}"]`)).toBeNull();
+    expect($('shc').querySelector('.apsn')).not.toBeNull();
+    $('shc').querySelector('[data-ap="unsnooze"]').click(); await tick(20);
+    expect($('shc').querySelectorAll('.apw').length).toBe(avant);
   });
   it('glisser vers la gauche reporte, vers la droite ouvre la tâche', async () => {
-    nav.go('dash'); app.renderDash(); await tick(30);
-    const w = () => $('dsh').querySelector('.apw .aph').closest('.apw');
+    nav.go('list'); app.renderAll(); app.openTodo('list'); await tick(30);
+    const w = () => $('shc').querySelector('.apw .aph').closest('.apw');
     const geste = (el, dx) => {
       const mk = (type, x) => new MouseEvent(type, { bubbles: true, clientX: x, clientY: 10 });
       const ev = (type, x) => { const e = mk(type, x); Object.defineProperty(e, 'pointerId', { value: 1 }); Object.defineProperty(e, 'pointerType', { value: 'touch' }); el.dispatchEvent(e); };
       ev('pointerdown', 200); ev('pointermove', 200 + dx / 2); ev('pointermove', 200 + dx); ev('pointerup', 200 + dx);
     };
-    const n = $('dsh').querySelectorAll('.apw').length;
+    const n = $('shc').querySelectorAll('.apw').length;
     geste(w().querySelector('.aph'), -150); await tick(400);
-    expect($('dsh').querySelectorAll('.apw').length).toBe(n - 1);
-    $('dsh').querySelector('[data-ap="unsnooze"]').click(); await tick(20);
-    expect($('dsh').querySelectorAll('.apw').length).toBe(n);
+    expect($('shc').querySelectorAll('.apw').length).toBe(n - 1);
+    $('shc').querySelector('[data-ap="unsnooze"]').click(); await tick(20);
+    expect($('shc').querySelectorAll('.apw').length).toBe(n);
   });
 });

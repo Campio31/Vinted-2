@@ -1,5 +1,5 @@
 import { app } from '../state.js';
-import { $, LSg, LSs, addDays, age, avail, days, dj, esc, eur, eurR, ok, pad, profit, sold, today } from './core.js';
+import { $, LSg, LSs, addDays, age, avail, days, dj, esc, eur, eurR, ok, pad, profit, sold, title, today } from './core.js';
 import { bilCtx, bilOk, bilRange, group, hbars, stats } from './dashboard.js';
 import { MOIS } from './gamification.js';
 import { sheetHead, showSheet } from './tools-index.js';
@@ -18,7 +18,12 @@ const ymOf = d => String(d).slice(0, 7);
 const dim = m => new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate();
 const prevM = m => { const d = new Date(+m.slice(0, 4), +m.slice(5, 7) - 2, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1, 2); };
 const monthsBack = n => { const o = []; for (let i = n - 1; i >= 0; i--) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); o.push(d.getFullYear() + '-' + pad(d.getMonth() + 1, 2)); } return o; };
+/** v78 : les 12 mois de l'année en cours (janvier à décembre), axe commun de tous les graphiques par mois. */
+const yearMonths = () => { const y = today().slice(0, 4); return Array.from({ length: 12 }, (_, i) => y + '-' + pad(i + 1, 2)); };
 const mShort = m => new Date(m + '-15T12:00:00').toLocaleDateString(app.LOC, { month: 'short' }).replace('.', '');
+const fdd = d => new Date(d + 'T12:00:00').toLocaleDateString(app.LOC, { day: 'numeric', month: 'long' });
+/** Détail d'un mois (clic sur un graphique) : « début|fin|titre ». */
+const mDr = m => m + '-01|' + m + '-' + pad(dim(m), 2) + '|' + mLong(m);
 const mLong = m => MOIS[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4);
 const soldIn = (L, m, maxDay) => L.filter(p => sold(p) && ok(p.dv) && p.dv.startsWith(m) && (!maxDay || +p.dv.slice(8, 10) <= maxDay));
 const addedIn = (L, m, maxDay) => L.filter(p => ok(p.entree) && p.entree.startsWith(m) && (!maxDay || +p.entree.slice(8, 10) <= maxDay));
@@ -45,7 +50,7 @@ function monthCardHTML() {
 const card = (title, sub, body) => `<div class="card"><h3>${t(title)}</h3><p class="sub">${sub}</p>${body}</div>`;
 const none = () => '<div class="hint">' + t('Pas encore de données.') + '</div>';
 /** Courbes : series = [{ v:[nombre|null…], c: couleur, dash }], xl = étiquettes de l'axe, fmt = format des valeurs. */
-function lineSVG(series, xl, fmt, label) {
+function lineSVG(series, xl, fmt, label, tipL) {
   const n = Math.max(...series.map(s => s.v.length)), all = series.flatMap(s => s.v.filter(x => x != null));
   if (!all.length) return none();
   const W = 320, H = 150, L = 40, R = 10, T = 16, B = 22, lo = Math.min(0, ...all), hi0 = Math.max(...all, 1), hi = hi0 + (hi0 - lo) * 0.1;
@@ -58,12 +63,16 @@ function lineSVG(series, xl, fmt, label) {
     return `<path d="${d}" style="fill:none;stroke:${s.c};stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round${s.dash ? ';stroke-dasharray:5 4' : ''}"/>${dots}${tag}`;
   }).join('');
   const xs = xl.map((l, i) => l ? `<text x="${X(i).toFixed(1)}" y="${H - 6}" text-anchor="middle" style="fill:var(--mute);font-size:10px">${esc(l)}</text>` : '').join('');
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(label || '')}" style="display:block;max-width:520px">${grid}${paths}${xs}</svg>`;
+  /* v76 : zones de survol sur chaque point, avec l'infobulle (nom de la courbe, repère, valeur) */
+  const tl = tipL || xl, hits = series.filter(s => !s.noTip).map(s => s.v.map((v, i) => v == null ? '' : `<circle class="hit" cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="7" data-tip="${esc([s.name, tl[i], fmt(v)].filter(Boolean).join(' · '))}"${s.det && s.det[i] ? ` data-dr="${esc(s.det[i])}"` : ''} style="fill:${s.c}"/>`).join('')).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(label || '')}" style="display:block;max-width:520px">${grid}${paths}${xs}${hits}</svg>`;
 }
 /** Colonnes (même dessin que « Six derniers mois ») : cols = [{ a, b?, l, tag }], b = deuxième barre. */
 function barsHTML(cols, legend) {
   const mx = Math.max(1, ...cols.map(c => Math.max(c.a, c.b || 0)));
-  return `<div class="mo">${cols.map(c => `<div><b>${c.tag != null ? c.tag : (c.a || '')}</b><div class="pair"><i class="c" style="height:${c.a / mx * 100}%;${c.a ? '' : 'display:none'}${c.b == null ? ';width:70%' : ''}"></i>${c.b == null ? '' : `<i class="p" style="height:${c.b / mx * 100}%;${c.b ? '' : 'display:none'}"></i>`}</div>${esc(c.l)}</div>`).join('')}</div>${legend || ''}`;
+  /* v76 : c.tip = texte de l'infobulle au survol ou au toucher (bilan-interact.js) */
+  const tipOf = c => c.tip || [c.l, c.tag != null && c.tag !== '' ? c.tag : c.b == null ? c.a : c.a + ' · ' + c.b].filter(x => x !== '' && x != null).join(' · ');
+  return `<div class="mo">${cols.map(c => `<div data-tip="${esc(String(tipOf(c)))}"${c.dr ? ` data-dr="${esc(c.dr)}"` : ''}${c.dg ? ` data-dg="${esc(c.dg)}"` : ''}${c.at ? ' ' + c.at : ''}${c.fm ? ` data-fm="${c.fm}"` : ''}${c.sel ? ' class="sel"' : ''}><b>${c.tag != null ? c.tag : (c.a || '')}</b><div class="pair"><i class="c" style="height:${c.a / mx * 100}%;${c.a ? '' : 'display:none'}${c.b == null ? ';width:70%' : ''}"></i>${c.b == null ? '' : `<i class="p" style="height:${c.b / mx * 100}%;${c.b ? '' : 'display:none'}"></i>`}</div>${esc(c.l)}</div>`).join('')}</div>${legend || ''}`;
 }
 
 /* ---------- Finances ---------- */
@@ -75,17 +84,44 @@ function euroBarHTML(S, dep) {
   return `<div style="display:flex;height:18px;border-radius:9px;overflow:hidden;background:var(--soft);margin-bottom:10px">${parts.map(p => `<i title="${esc(p[0])}" style="display:block;height:100%;width:${(p[1] / tot * 100).toFixed(2)}%;background:${p[2]}"></i>`).join('')}</div>`
     + parts.map(p => `<div style="display:flex;align-items:center;gap:8px;font-size:14px;margin:4px 0"><i style="width:10px;height:10px;border-radius:50%;background:${p[2]};flex:none"></i><span style="flex:1">${esc(p[0])}</span><b style="font-variant-numeric:tabular-nums">${eurR(p[1])}</b><span style="width:42px;text-align:right;color:var(--mute)">${Math.round(p[1] / S.ca * 100)} %</span></div>`).join('');
 }
+/* v80 : chaque carte suit le même modèle : le chiffre clé en haut, le graphique, puis une phrase qui dit quoi en retenir */
+const keyHTML = (v, l, extra) => `<div class="ckey"><b>${v}</b><span>${l}</span>${extra || ''}</div>`;
+const say = s => `<p class="csay">${s}</p>`;
+/** Période d'avant, de même durée que celle du Bilan ({ a, b }) ; null pour « Tout ». */
+function prevWindow() {
+  const r = bilRange(); if (!r.from) return null;
+  const to = r.to || today(), n = days(r.from, to) + 1; return { a: addDays(r.from, -n), b: addDays(r.from, -1) };
+}
+const depIn = (a, b) => sum((app.DEP || []).filter(d => ok(d.date) && (!a || d.date >= a) && (!b || d.date <= b)), d => d.montant);
+/* v80 : cascade : encaissé, moins les achats, moins les frais, moins les dépenses = ce qui reste ; comparé à la période d'avant */
 function euroCard() {
   const S = bilCtx.S, r = bilRange();
   if (!S || !S.ca) return card('D\'où vient chaque euro', bilCtx.lbl || '', none());
-  const dep = sum((app.DEP || []).filter(d => ok(d.date) && (!r.from || d.date >= r.from) && (!r.to || d.date <= r.to)), d => d.montant);
-  return card('D\'où vient chaque euro', t('Sur {c} encaissés {l}', { c: eurR(S.ca), l: bilCtx.lbl }), euroBarHTML(S, dep));
+  const dep = depIn(r.from, r.to), rest = S.ca - S.cost - S.fr - dep, pw = prevWindow();
+  let cmp = '';
+  if (pw) {
+    const P = stats(app.P.filter(p => sold(p) && ok(p.dv) && p.dv >= pw.a && p.dv <= pw.b && bilOk(p))), pr = P.ca - P.cost - P.fr - depIn(pw.a, pw.b), d = rest - pr;
+    if (P.n && Math.round(d)) cmp = `<i class="bka ${d >= 0 ? 'ok' : 'ko'}">${d >= 0 ? '↑' : '↓'} ${eurR(Math.abs(d))}</i><small>${t('face à la période d\'avant ({v})', { v: eurR(pr) })}</small>`;
+  }
+  /* v86 : un t-shirt qui se remplit : en bas ce qui te reste (vert), au-dessus ce que coûtent les achats, les frais et les dépenses */
+  const parts = [[t('Achat des pièces'), S.cost, '#4F74AE'], [t('Frais de vente'), S.fr, '#8A9099'], [t('Dépenses'), dep, '#E8A33D']].filter(p => p[1] > 0.004);
+  const tot = Math.max(S.ca, sum(parts, p => p[1]), 1), pc = v => Math.round(Math.abs(v) / S.ca * 100);
+  const stack = (rest > 0 ? [[t('Il te reste'), rest, '#2E9E6B']] : []).concat(parts.slice().reverse());
+  const Y0 = 114, HH = 110, id = 'eush' + (++euN);
+  let y = Y0; const bands = stack.map(([l, v, c]) => { const h = v / tot * HH; y -= h; return `<rect class="eb" x="0" y="${y.toFixed(2)}" width="120" height="${(h + .3).toFixed(2)}" style="fill:${c}" data-tip="${esc(l + ' · ' + eurR(v) + ' · ' + pc(v) + ' %')}"/>${h >= 13 ? `<text x="60" y="${(y + h / 2 + 4).toFixed(1)}" text-anchor="middle" class="ebt">${pc(v)} %</text>` : ''}`; }).join('');
+  const SH = 'M38 8 L48 4 Q60 16 72 4 L82 8 L112 26 L100 48 L88 41 L88 114 L32 114 L32 41 L20 48 L8 26 Z';
+  const svg = `<svg class="esh" viewBox="0 0 120 120" role="img" aria-label="${esc(t('D\'où vient chaque euro'))}"><defs><clipPath id="${id}"><path d="${SH}"/></clipPath></defs><g clip-path="url(#${id})"><rect x="0" y="0" width="120" height="120" class="ebg"/><g class="fl">${bands}</g></g><path d="${SH}" class="eol"/><path d="M48 4 Q60 16 72 4" class="eol"/></svg>`;
+  const row = (l, v, c, s, cls) => `<div class="wf eu${cls || ''}" data-tip="${esc(l + ' · ' + eurR(Math.abs(v)) + ' · ' + pc(v) + ' %')}"><i class="sw" style="${c ? 'background:' + c : ''}"></i><span class="n">${s ? s + ' ' : ''}${esc(l)}</span><b>${eurR(Math.abs(v))}</b><small>${pc(v)} %</small></div>`;
+  const rows = row(t('Encaissé'), S.ca, '', '', ' enc') + parts.map(([l, v, c]) => row(l, v, c, '−')).join('') + row(rest >= 0 ? t('Il te reste') : t('Perte'), rest, rest >= 0 ? '#2E9E6B' : 'var(--red)', '=', ' tot');
+  return card('D\'où vient chaque euro', t('Sur {c} encaissés {l}', { c: eurR(S.ca), l: bilCtx.lbl }), keyHTML(eurR(rest), t(rest >= 0 ? 'il te reste' : 'de perte'), cmp) + `<div class="eug">${svg}<div class="eul">${rows}</div></div>`
+    + say(rest >= 0 ? t('Le t-shirt, c\'est ce que tu as encaissé. Sur 100 € encaissés, il te reste {r} € (en vert) ; le reste part dans les achats, les frais et les dépenses.', { r: Math.round(rest / S.ca * 100) }) : t('Les achats, les frais et les dépenses dépassent ce que tu as encaissé.')));
 }
+let euN = 0;
 function marginCard() {
-  const L = app.P.filter(bilOk), ms = monthsBack(6).map(m => { const S = stats(soldIn(L, m)); return { m, v: S.n ? Math.round(S.marge * 100) : null, n: S.n }; });
+  const L = app.P.filter(bilOk), ms = yearMonths().map(m => { const S = stats(soldIn(L, m)); return { m, v: S.n ? Math.round(S.marge * 100) : null, n: S.n }; });
   const sub = t('Part du chiffre d\'affaires qui reste en bénéfice, par mois de vente');
   if (!ms.some(x => x.v != null)) return card('Marge par mois', sub, none());
-  return card('Marge par mois', sub, lineSVG([{ v: ms.map(x => x.v), c: 'var(--ink)', dots: true, tag: false }], ms.map(x => mShort(x.m)), v => Math.round(v) + ' %', t('Marge par mois')) + `<div class="hint" style="margin-top:6px">${ms.filter(x => x.v != null).map(x => mShort(x.m) + ' ' + x.v + ' %').join(' · ')}</div>`);
+  return card('Marge par mois', sub, lineSVG([{ v: ms.map(x => x.v), c: 'var(--ink)', dots: true, tag: false, name: t('Marge'), det: ms.map(x => mDr(x.m)) }], ms.map(x => mShort(x.m)), v => Math.round(v) + ' %', t('Marge par mois')) + `<div class="hint" style="margin-top:6px">${ms.filter(x => x.v != null).map(x => mShort(x.m) + ' ' + x.v + ' %').join(' · ')}</div>`);
 }
 /** Courbe du bénéfice cumulé du mois m face au mois d'avant ; la projection de fin de mois n'existe que pour le mois en cours. */
 function cumulChart(L, m) {
@@ -97,8 +133,9 @@ function cumulChart(L, m) {
   const nn = Math.max(nd, B.length), pad0 = a => a.concat(new Array(Math.max(0, nn - a.length)).fill(null));
   const projS = new Array(nn).fill(null); if (isCur) for (let i = dn - 1; i <= nd - 1; i++) projS[i] = nd > dn ? so + (proj - so) * (i - (dn - 1)) / (nd - dn) : so;
   const xl = Array.from({ length: nn }, (_, i) => ([0, 6, 13, 20, 27].includes(i) ? String(i + 1) : ''));
-  const ser = [{ v: pad0(B), c: 'var(--mute)' }]; if (isCur) ser.push({ v: projS, c: 'var(--mint)', dash: true }); ser.push({ v: pad0(A), c: 'var(--ink)', tag: true });
-  return { so, proj, isCur, html: lineSVG(ser, xl, v => eurR(v), t('Bénéfice cumulé du mois'))
+  const dD = mm => Array.from({ length: nn }, (_, i) => { const d = mm + '-' + pad(i + 1, 2); return i < dim(mm) ? d + '|' + d + '|' + fdd(d) : ''; });
+  const ser = [{ det: dD(pm), v: pad0(B), c: 'var(--mute)', name: isCur ? t('Mois dernier') : mShort(pm) }]; if (isCur) ser.push({ v: projS, c: 'var(--mint)', dash: true, name: t('Projection') }); ser.push({ det: dD(m), v: pad0(A), c: 'var(--ink)', tag: true, name: isCur ? t('Ce mois-ci') : mShort(m) });
+  return { so, proj, isCur, html: lineSVG(ser, xl, v => eurR(v), t('Bénéfice cumulé du mois'), Array.from({ length: nn }, (_, i) => t('jour {n}', { n: i + 1 })))
     + `<div class="lgd"><span style="color:var(--ink)">${isCur ? t('Ce mois-ci') : mShort(m)}</span><span style="color:var(--mute)">${isCur ? t('Mois dernier') : mShort(pm)}</span>${isCur ? `<span style="color:var(--mint)">${t('Projection')}</span>` : ''}</div>` };
 }
 function cumulCard() {
@@ -108,17 +145,20 @@ function cumulCard() {
 }
 
 /* ---------- Activité ---------- */
+/* v80 : colonnes du lundi au dimanche : les ventes et les mises en ligne de chaque jour, pour savoir quand publier */
 function weekdayCard() {
-  const S = bilCtx.inP || [], lbl = bilCtx.lbl || '';
+  const S = bilCtx.inP || [], lbl = bilCtx.lbl || '', r = bilRange();
   if (!S.length) return card('Ventes par jour de semaine', lbl, none());
-  const rows = Array.from({ length: 7 }, (_, i) => ({ k: wdName(i), v: 0, ca: 0 }));
-  S.filter(p => ok(p.dv)).forEach(p => { const r = rows[wdOf(p.dv)]; r.v++; r.ca += p.pv || 0; });
-  const best = rows.reduce((a, r) => (r.v > a.v ? r : a), rows[0]);
-  return card('Ventes par jour de semaine', t('Nombre de ventes {l}', { l: lbl }), hbars(rows.map(r => ({ k: r.k, v: r.v, sub: r.v ? eurR(r.ca) : '' })), v => String(v)) + `<div class="hint">${t('Jour le plus fort : {d}', { d: best.k })}</div>`);
+  const rows = Array.from({ length: 7 }, (_, i) => ({ k: wdName(i), v: 0, ca: 0, pub: 0 }));
+  S.filter(p => ok(p.dv)).forEach(p => { const x = rows[wdOf(p.dv)]; x.v++; x.ca += p.pv || 0; });
+  app.P.filter(p => bilOk(p) && ok(p.pub) && (!r.from || p.pub >= r.from) && (!r.to || p.pub <= r.to)).forEach(p => { rows[wdOf(p.pub)].pub++; });
+  const best = rows.reduce((a, x) => (x.v > a.v ? x : a), rows[0]), bi = rows.indexOf(best), veille = rows[(bi + 6) % 7].k;
+  const cols = rows.map((x, i) => ({ dg: 'wd|' + i, a: x.v, b: x.pub, l: new Date(2024, 0, 1 + i).toLocaleDateString(app.LOC, { weekday: 'short' }).replace('.', ''), tag: x.v || '', tip: `${x.k} · ${tn(x.v, 'vente', 'ventes')} · ${eurR(x.ca)} · ${t('{n} mises en ligne', { n: x.pub })}` }));
+  return card('Ventes par jour de semaine', t('Ventes et mises en ligne {l}', { l: lbl }), keyHTML(best.k, t('{p} % des ventes', { p: Math.round(best.v / S.length * 100) })) + barsHTML(cols, `<div class="lgd"><span>${t('Ventes')}</span><span class="p">${t('Mises en ligne')}</span></div>`) + say(t('Tu vends le plus le {d} : publie le {v} pour être en tête des résultats.', { d: best.k, v: veille })));
 }
 function weeklyCard() {
   const L = app.P.filter(bilOk), wd = (new Date().getDay() + 6) % 7, mon = addDays(today(), -wd), cols = [];
-  for (let i = 11; i >= 0; i--) { const a = addDays(mon, -7 * i), b = addDays(a, 6); cols.push({ a: L.filter(p => sold(p) && ok(p.dv) && p.dv >= a && p.dv <= b).length, l: i % 2 ? '' : (+a.slice(8, 10)) + '/' + (+a.slice(5, 7)) }); }
+  for (let i = 11; i >= 0; i--) { const a = addDays(mon, -7 * i), b = addDays(a, 6); cols.push({ dr: a + '|' + b + '|' + t('Semaine du {d}', { d: fdd(a) }), a: L.filter(p => sold(p) && ok(p.dv) && p.dv >= a && p.dv <= b).length, l: i % 2 ? '' : (+a.slice(8, 10)) + '/' + (+a.slice(5, 7)) }); }
   const sub = t('Ventes par semaine, sur les 12 dernières semaines');
   if (!cols.some(c => c.a)) return card('Ventes semaine par semaine', sub, none());
   const tot = sum(cols, c => c.a), avg = tot / 12;
@@ -126,27 +166,222 @@ function weeklyCard() {
 }
 
 /* ---------- Stock ---------- */
+/* v80 : couleurs des tranches d'âge, du vert (récent) au rouge (ancien) */
+const AGEC = ['#2E9E6B', '#8DBF4A', '#E0A23A', '#D64545'];
+const ageCol = a => AGEC[a < 15 ? 0 : a < 30 ? 1 : a < 60 ? 2 : 3];
 function ageCard() {
   const A = app.P.filter(p => avail(p) && bilOk(p)), sub = t('Depuis l\'entrée en stock');
   if (!A.length) return card('Ancienneté du stock', sub, none());
   const B = [[0, 14, 'Moins de 15 jours'], [15, 29, '15 à 29 jours'], [30, 59, '30 à 59 jours'], [60, 1e9, '60 jours et plus']];
-  return card('Ancienneté du stock', sub, hbars(B.map(([a, b, l]) => { const g = A.filter(p => age(p) >= a && age(p) <= b); return { k: t(l), v: g.length, sub: g.length ? t('{c} immobilisés', { c: eurR(sum(g, x => x.achat)) }) : '' }; }), v => String(v)));
+  const G = B.map(([a, b, l]) => { const g = A.filter(p => age(p) >= a && age(p) <= b); return { a, b, l: t(l), n: g.length, v: sum(g, x => x.achat) }; });
+  const tot = sum(G, x => x.v), mx = Math.max(1, ...G.map(x => x.n)), old = G[3];
+  const rows = G.map((x, i) => `<div class="hb" data-ds="age|${x.a}-${x.b}" data-tip="${esc(x.l + ' · ' + tn(x.n, 'pièce', 'pièces') + ' · ' + t('{c} immobilisés', { c: eurR(x.v) }))}"><span class="n">${esc(x.l)}</span><div class="tr"><i style="width:${(x.n / mx * 100).toFixed(1)}%;background:${AGEC[i]}"></i></div><span class="v">${x.n}</span><small>${x.n ? t('{c} immobilisés', { c: eurR(x.v) }) : ''}</small></div>`).join('');
+  return card('Ancienneté du stock', sub, keyHTML(eurR(tot), t('immobilisés dans le stock'), old.n ? `<small>${t('dont {c} depuis 60 jours et plus', { c: eurR(old.v) })}</small>` : '') + rows
+    + say(old.n ? t('{p} % de ton stock a 60 jours et plus : baisse les prix ou relance ces pièces.', { p: Math.round(old.n / A.length * 100) }) : t('Aucune pièce n\'a 60 jours et plus : ton stock tourne bien.')));
 }
+/** Pavés : découpe le rectangle (x, y, w, h) en parts proportionnelles à v (items triés du plus grand au plus petit). */
+function treemap(items, x, y, w, h, out) {
+  if (!items.length) return out;
+  if (items.length === 1) { out.push(Object.assign({}, items[0], { x, y, w, h })); return out; }
+  const tot = sum(items, i => i.v) || 1; let acc = 0, k = 0;
+  while (k < items.length - 1 && acc + items[k].v <= tot / 2) { acc += items[k].v; k++; }
+  if (!k) { acc = items[0].v; k = 1; }
+  const A = items.slice(0, k), B = items.slice(k), f = acc / tot;
+  if (w >= h) { treemap(A, x, y, w * f, h, out); treemap(B, x + w * f, y, w * (1 - f), h, out); } else { treemap(A, x, y, w, h * f, out); treemap(B, x, y + h * f, w, h * (1 - f), out); }
+  return out;
+}
+/* v84 : pastilles « Catégorie, Marque, Taille » (comme « Ce qui se vend ») ; le choix est retenu par graphique */
+const BYS = [['cat', 'Catégorie'], ['marque', 'Marque'], ['taille', 'Taille']];
+const byOf = key => { const b = LSg(key, 'cat'); return BYS.some(x => x[0] === b) ? b : 'cat'; };
+const byChips = (key, by) => `<div class="chips csv" role="group" aria-label="${esc(t('Classer par'))}">${BYS.map(([k, l]) => `<button type="button" class="chip sm${k === by ? ' on' : ''}" data-csb="${key}|${k}">${t(l)}</button>`).join('')}</div>`;
+const byLab = (by, k) => (by === 'cat' || k === 'Non renseigné' ? tv(k) : k);
+/* v86 : après un changement de pastille, la carte reste au même endroit de l'écran (la page ne remonte plus) */
+export function keepDashPos(el, fn) {
+  const c = el.closest('[data-bk]'), k = c && c.dataset.bk, y0 = c ? c.getBoundingClientRect().top : 0;
+  fn(); if (!k) return;
+  const n = [...document.querySelectorAll('#dsh [data-bk]')].find(e => e.dataset.bk === k), d = n ? n.getBoundingClientRect().top - y0 : 0;
+  if (Math.abs(d) > 1 && typeof scrollBy === 'function') try { scrollBy(0, d); } catch (e) { /* jsdom */ }
+}
+app.keepDashPos = keepDashPos;
+if (typeof document !== 'undefined') $('dsh').addEventListener('click', e => { const b = e.target.closest('[data-csb]'); if (!b) return; const [k, v] = b.dataset.csb.split('|'); keepDashPos(b, () => { LSs(k, v); app.renderDash(); }); });
+/* v80 : pavés : la taille montre la valeur d'achat, la couleur l'âge moyen */
 function valueCard() {
-  const A = app.P.filter(p => avail(p) && bilOk(p)), sub = t('Prix d\'achat des pièces en stock');
-  if (!A.length) return card('Valeur du stock par catégorie', sub, none());
-  const g = {}; A.forEach(p => { const k = p.cat || 'Non renseigné'; g[k] = (g[k] || 0) + (p.achat || 0); });
-  return card('Valeur du stock par catégorie', sub, hbars(Object.entries(g).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => ({ k, v })), eurR, true));
+  const A = app.P.filter(p => avail(p) && bilOk(p)), by = byOf('valBy'), sub = t('Prix d\'achat des pièces en stock'), chips = byChips('valBy', by);
+  if (!A.length) return card('Valeur du stock par catégorie', sub, chips + none());
+  const g = {}; A.forEach(p => { const k = p[by] || 'Non renseigné'; const o = (g[k] = g[k] || { k, v: 0, n: 0, ag: 0 }); o.v += p.achat || 0; o.n++; o.ag += age(p); });
+  let L = Object.values(g).map(o => Object.assign(o, { ag: o.ag / o.n }));
+  const useN = !L.some(o => o.v > 0); if (useN) L.forEach(o => { o.v = o.n; });
+  L = L.filter(o => o.v > 0).sort((a, b) => b.v - a.v);
+  const tot = sum(L, o => o.v), tiles = treemap(L, 0, 0, 200, 100, []);
+  const html = tiles.map(o => { const c = ageCol(o.ag), big = o.w > 26 && o.h > 22; return `<div data-ds="${by}|${esc(o.k)}" data-tip="${esc(byLab(by, o.k) + ' · ' + (useN ? tn(o.n, 'pièce', 'pièces') : eurR(o.v) + ' · ' + tn(o.n, 'pièce', 'pièces')) + ' · ' + t('âge moyen') + ' ' + Math.round(o.ag) + ' j')}" style="left:${(o.x / 2).toFixed(2)}%;top:${o.y.toFixed(2)}%;width:${(o.w / 2).toFixed(2)}%;height:${o.h.toFixed(2)}%;background:color-mix(in srgb,${c} 28%,var(--card));border-left:4px solid ${c}">${big ? `<b>${esc(byLab(by, o.k))}</b><small>${useN ? o.n : eurR(o.v)} · ${Math.round(o.ag)} j</small>` : ''}</div>`; }).join('');
+  const lg = `<div class="tml">${[['Moins de 15 jours', 0], ['15 à 29 jours', 1], ['30 à 59 jours', 2], ['60 jours et plus', 3]].map(([l, i]) => `<span><i style="background:${AGEC[i]}"></i>${t(l)}</span>`).join('')}</div>`;
+  const top = L[0];
+  return card('Valeur du stock par catégorie', sub, chips + keyHTML(useN ? tn(A.length, 'pièce', 'pièces') : eurR(tot), t(by === 'marque' ? 'en stock, par marque' : by === 'taille' ? 'en stock, par taille' : 'en stock, par catégorie')) + `<div class="tm">${html}</div>` + lg
+    + say(t('{c} pèse {p} % de ton stock, avec un âge moyen de {a} jours.', { c: byLab(by, top.k), p: Math.round(top.v / tot * 100), a: Math.round(top.ag) })));
 }
+/* v80 : barres des entrées et des sorties, plus la courbe du nombre de pièces en stock à la fin de chaque mois */
 function flowCard() {
-  const L = app.P.filter(bilOk), ms = monthsBack(6), sub = t('Pièces ajoutées et pièces vendues, par mois');
-  const cols = ms.map(m => ({ a: addedIn(L, m).length, b: soldIn(L, m).length, l: mShort(m) }));
+  const L = app.P.filter(bilOk), ms = yearMonths(), cur = today().slice(0, 7), sub = t('Pièces ajoutées et pièces vendues, par mois');
+  const endM = m => (m === cur ? today() : m + '-' + pad(dim(m), 2));
+  const lvl = ms.map(m => (m > cur ? null : L.filter(p => ok(p.entree) && p.entree <= endM(m) && !(sold(p) && ok(p.dv) && p.dv <= endM(m))).length));
+  const cols = ms.map((m, i) => { const a = addedIn(L, m).length, b = soldIn(L, m).length; return { dr: mDr(m), a, b, l: mShort(m), tag: a || b ? a + ' · ' + b : '', tip: `${mLong(m)} · ${t('Ajoutées')} ${a} · ${t('Vendues')} ${b}${lvl[i] == null ? '' : ' · ' + t('{n} en stock', { n: lvl[i] })}` }; });
   if (!cols.some(c => c.a || c.b)) return card('Entrées et sorties par mois', sub, none());
-  const ad = sum(cols, c => c.a), so = sum(cols, c => c.b);
-  return card('Entrées et sorties par mois', sub, barsHTML(cols.map(c => Object.assign(c, { tag: c.a || c.b ? c.a + ' · ' + c.b : '' })), `<div class="lgd"><span>${t('Ajoutées')}</span><span class="p">${t('Vendues')}</span></div>`) + `<div class="hint">${ad > so ? t('Ton stock grossit : {a} pièces ajoutées pour {b} vendues.', { a: ad, b: so }) : t('Ton stock diminue : {a} pièces ajoutées pour {b} vendues.', { a: ad, b: so })}</div>`);
+  const ad = sum(cols, c => c.a), so = sum(cols, c => c.b), mx = Math.max(1, ...lvl.filter(v => v != null));
+  const pts = lvl.map((v, i) => (v == null ? null : `${(i + 0.5) * 100},${(100 - v / mx * 90).toFixed(1)}`)).filter(Boolean).join(' ');
+  const line = `<svg class="stl" viewBox="0 0 1200 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" vector-effect="non-scaling-stroke"/></svg>`;
+  const now = lvl.filter(v => v != null).pop() || 0, jan = lvl[0] == null ? now : lvl[0];
+  return card('Entrées et sorties par mois', sub, keyHTML(sg(now - jan), t('pièces en stock depuis janvier ({n} aujourd\'hui)', { n: now })) + `<div class="stw">${barsHTML(cols)}${line}</div><div class="lgd"><span>${t('Ajoutées')}</span><span class="p">${t('Vendues')}</span><span class="s">${t('En stock en fin de mois')}</span></div>`
+    + say(ad > so ? t('Ton stock grossit : {a} pièces ajoutées pour {b} vendues.', { a: ad, b: so }) : t('Ton stock diminue : {a} pièces ajoutées pour {b} vendues.', { a: ad, b: so })));
 }
-app.bilanChartsHTML = () => [euroCard, marginCard, cumulCard, weekdayCard, weeklyCard, ageCard, valueCard, flowCard].map(f => { try { return f(); } catch (e) { return ''; } }).join('');
+/* v80 : rentabilité par lieu d'achat : coût moyen, marge, délai, part vendue */
+function provCard() {
+  const P = app.P.filter(p => bilOk(p) && p.prov); if (!P.length) return '';
+  const g = {}; P.forEach(p => { (g[p.prov] = g[p.prov] || []).push(p); });
+  const R = Object.entries(g).map(([k, L]) => { const S = L.filter(sold), st = stats(S); return { k, n: L.length, s: S.length, rate: S.length / L.length, cost: sum(L, x => x.achat) / L.length, marge: st.n ? st.marge * 100 : null, delai: st.n ? st.delai : null, ben: st.ben }; }).sort((a, b) => b.ben - a.ben);
+  const best = R.filter(r => r.s >= 2 && r.marge != null).sort((a, b) => b.marge - a.marge)[0];
+  const head = `<div class="ptr ph"><span>${t('Lieu d\'achat')}</span><span>${t('Coût moyen')}</span><span>${t('Marge')}</span><span>${t('Délai')}</span><span>${t('Vendues')}</span></div>`;
+  const rows = R.map(r => `<div class="ptr" data-dg="${esc('prov|' + r.k)}" data-tip="${esc(tv(r.k) + ' · ' + t('{a} vendues sur {b}', { a: r.s, b: r.n }) + ' · ' + t('Bénéfice net') + ' ' + eurR(r.ben))}"><span><b>${esc(tv(r.k))}</b><small>${tn(r.n, 'pièce', 'pièces')}</small></span><span>${eurR(r.cost)}</span><span>${r.marge == null ? '—' : Math.round(r.marge) + ' %'}</span><span>${r.delai == null ? '—' : dj(r.delai)}</span><span><em><u style="width:${Math.round(r.rate * 100)}%"></u></em>${Math.round(r.rate * 100)} %</span></div>`).join('');
+  return card('Provenance', t('Rentabilité de chaque lieu d\'achat, toutes tes pièces'), (best ? keyHTML(tv(best.k), t('meilleure marge : {m} %', { m: Math.round(best.marge) })) : '') + `<div class="ptab">${head}${rows}</div>` + say(best ? t('Les pièces achetées à {k} gardent le plus de marge : achètes-en davantage là-bas.', { k: tv(best.k) }) : t('Vends au moins 2 pièces d\'un même lieu pour comparer.')));
+}
+/* ---------- v83 : un 4e graphique pour Finance, deux pour Activité, et cinq autres dans « En cours » ---------- */
+const tSoc = () => +app.cfg.tauxSoc || 0;
+const futM = m => m > today().slice(0, 7);
+const delayOfP = p => { const f = ok(p.pub) ? p.pub : ok(p.entree) ? p.entree : ''; return f && ok(p.dv) ? Math.max(0, days(f, p.dv)) : null; };
+/* Finance : ce qu'il te reste vraiment chaque mois (ventes − frais − stock acheté − cotisations estimées) */
+/** v84 : plusieurs barres par mois : cols = [{ v: [nombres…], l, tag, tip, dr }], cs = couleurs des séries. */
+function multiBarsHTML(cols, cs, legend) {
+  const mx = Math.max(1, ...cols.flatMap(c => c.v.map(v => Math.abs(v || 0))));
+  return `<div class="mo mq">${cols.map(c => `<div data-tip="${esc(c.tip || c.l)}"${c.dr ? ` data-dr="${esc(c.dr)}"` : ''}><b>${c.tag || ''}</b><div class="pair q${cs.length}">${c.v.map((v, i) => `<i class="s${i}${v < 0 ? ' neg' : ''}" style="height:${(Math.abs(v || 0) / mx * 100).toFixed(1)}%;background:${cs[i]}${v ? '' : ';display:none'}"></i>`).join('')}</div>${esc(c.l)}</div>`).join('')}</div>${legend || ''}`;
+}
+function resteCard() {
+  const L = app.P.filter(bilOk), tx = tSoc(), y = today().slice(0, 4);
+  const R = yearMonths().map(m => { const S = stats(soldIn(L, m)), st = sum(addedIn(L, m), x => x.achat), co = S.ca * tx / 100; return { m, ca: S.ca, ben: S.ben, fr: S.fr, st, co, b2: S.ben - st, r: S.ben - st - co }; });
+  const ca = sum(R, x => x.ca), rest = sum(R, x => x.r);
+  if (!R.some(x => x.ca || x.st)) return card('Ce qu\'il te reste vraiment', t('Par mois, de janvier à décembre {y}.', { y }), none());
+  /* v84 : 4 barres par mois : chiffre d'affaires, bénéfice, bénéfice moins le stock acheté ce mois-ci, puis moins aussi les cotisations estimées */
+  const CS = ['var(--ink)', '#4DAE80', '#E0A23A', '#2E6FB5'], LB = [t('Chiffre d\'affaires'), t('Bénéfice net'), t('− stock acheté'), t('− cotisations')];
+  const cols = R.map(x => ({ v: futM(x.m) ? [0, 0, 0, 0] : [x.ca, x.ben, x.b2, x.r], l: mShort(x.m), dr: futM(x.m) ? '' : mDr(x.m), tag: futM(x.m) || !(x.ca || x.st) ? '' : eurR(x.r), tip: `${mLong(x.m)} · ${t('Chiffre d\'affaires')} ${eurR(x.ca)} · ${t('Bénéfice net')} ${eurR(x.ben)} · ${t('Moins le stock acheté ({s})', { s: eurR(x.st) })} ${eurR(x.b2)}${tx ? ` · ${t('Moins les cotisations estimées ({c})', { c: eurR(x.co) })} ${eurR(x.r)}` : ''}` }));
+  return card('Ce qu\'il te reste vraiment', tx ? t('Chaque mois de {y} : le chiffre d\'affaires, le bénéfice, le bénéfice moins le stock acheté ce mois-ci, puis moins aussi les cotisations estimées.', { y }) : t('Chaque mois de {y} : le chiffre d\'affaires, le bénéfice, puis le bénéfice moins le stock acheté ce mois-ci. Renseigne ton statut fiscal pour déduire aussi les cotisations.', { y }),
+    keyHTML(eurR(rest), t('il te reste sur l\'année')) + multiBarsHTML(cols, CS, `<div class="lgd mql">${LB.map((l, i) => `<span style="--c:${CS[i]}">${esc(l)}</span>`).join('')}</div><div class="hint">${t('Barre en pointillés rouges : le montant est négatif.')}</div>`)
+    + say(ca ? t('Sur {y}, il te reste {p} % de ce que tu encaisses, une fois tout payé.', { y, p: Math.round(rest / ca * 100) }) : t('Tu as acheté du stock mais rien vendu cette année pour l\'instant.')));
+}
+/* Activité : mises en ligne face aux ventes, par mois */
+function pubVsSoldCard() {
+  const L = app.P.filter(bilOk), y = today().slice(0, 4), ms = yearMonths();
+  const R = ms.map(m => ({ m, v: soldIn(L, m).length, p: L.filter(x => ok(x.pub) && x.pub.startsWith(m)).length }));
+  if (!R.some(x => x.v || x.p)) return card('Mises en ligne face aux ventes', t('Par mois, de janvier à décembre {y}.', { y }), none());
+  const cur = R.find(x => x.m === today().slice(0, 7)) || R[0], last = R.filter(x => !futM(x.m) && (x.v || x.p)).slice(-3), pv = sum(last, x => x.p), vv = sum(last, x => x.v);
+  return card('Mises en ligne face aux ventes', t('Pièces mises en ligne et pièces vendues chaque mois de {y}.', { y }),
+    keyHTML(`${cur.p} / ${cur.v}`, t('mises en ligne / ventes ce mois-ci'))
+    + barsHTML(R.map(x => ({ a: x.p, b: x.v, l: mShort(x.m), dr: futM(x.m) ? '' : mDr(x.m), tag: x.p || x.v ? x.p + ' / ' + x.v : '', tip: `${mLong(x.m)} · ${tn(x.p, 'mise en ligne', 'mises en ligne')} · ${tn(x.v, 'vente', 'ventes')}` })), `<div class="lgd"><span>${t('Mises en ligne')}</span><span class="p">${t('Ventes')}</span></div>`)
+    + say(pv >= vv ? t('Sur les 3 derniers mois, tu publies au moins autant que tu vends : ton stock en ligne tient.') : t('Sur les 3 derniers mois, tu vends plus que tu ne publies : ton stock en ligne diminue, pense à remettre des pièces.')));
+}
+/* Activité : délai avant la vente, par catégorie (période du Bilan) */
+function delayCatCard() {
+  const by = byOf('dlyBy'), chips = byChips('dlyBy', by), g = {}; (bilCtx.inP || []).forEach(p => { const d = delayOfP(p); if (d == null) return; const k = p[by] || 'Non renseigné'; (g[k] = g[k] || []).push(d); });
+  const rows = Object.entries(g).map(([k, l]) => ({ k, v: Math.round(sum(l, x => x) / l.length), n: l.length, g: by + '|' + k })).sort((a, b) => a.v - b.v).slice(0, 8);
+  if (!rows.length) return card('Délai avant la vente par catégorie', bilCtx.lbl || '', chips + none());
+  const fast = rows[0], slow = rows[rows.length - 1];
+  return card('Délai avant la vente par catégorie', t('Temps moyen entre la mise en ligne et la vente, sur la période ({l}). Touche une ligne pour voir ses ventes.', { l: bilCtx.lbl || '' }),
+    chips + keyHTML(esc(byLab(by, fast.k)), t('part le plus vite : {d}', { d: dj(fast.v) })) + hbars(rows.map(r => ({ k: byLab(by, r.k), v: r.v, g: r.g, sub: tn(r.n, 'vente', 'ventes') })), v => dj(v))
+    + say(rows.length > 1 ? t('« {c} » met le plus de temps à partir ({d}) : baisse un peu le prix ou soigne les photos.', { c: byLab(by, slow.k), d: dj(slow.v) }) : t('Une seule ligne sur la période.')));
+}
+/* En cours : frais par mois (estimation emballage, port, commission d'après les réglages) */
+function feesCard() {
+  const L = app.P.filter(bilOk), y = today().slice(0, 4), emb = +app.cfg.emb || 0, port = +app.cfg.port || 0;
+  const R = yearMonths().map(m => { const S = soldIn(L, m), fr = sum(S, x => x.frais), pe = Math.min(fr, S.length * (emb + port)); return { m, fr, com: Math.max(0, fr - pe), pe }; });
+  const tot = sum(R, x => x.fr), com = sum(R, x => x.com);
+  if (!tot) return card('Frais par mois', t('Par mois, de janvier à décembre {y}.', { y }), none());
+  return card('Frais par mois', t('Frais retenus sur tes ventes chaque mois de {y}. La part commission est estimée d\'après tes réglages (emballage et port).', { y }),
+    keyHTML(eurR(tot), t('de frais sur l\'année')) + barsHTML(R.map(x => ({ a: x.fr, b: x.com, l: mShort(x.m), dr: futM(x.m) ? '' : mDr(x.m), tag: x.fr ? eurR(x.fr) : '', tip: `${mLong(x.m)} · ${t('Tous les frais')} ${eurR(x.fr)} · ${t('Commissions')} ${eurR(x.com)} · ${t('Emballage et port')} ${eurR(x.pe)}` })), `<div class="lgd"><span>${t('Tous les frais')}</span><span class="p">${t('Commissions')}</span></div>`)
+    + say(t('Environ {p} % de tes frais sont des commissions de plateforme, le reste part dans l\'emballage et le port.', { p: Math.round(com / tot * 100) })));
+}
+/* En cours : panier moyen et bénéfice par vente, par mois */
+function basketCard() {
+  const L = app.P.filter(bilOk), y = today().slice(0, 4), R = yearMonths().map(m => { const S = stats(soldIn(L, m)); return { m, n: S.n, pa: S.n ? S.ca / S.n : 0, bv: S.n ? S.ben / S.n : 0 }; });
+  const D = R.filter(x => x.n);
+  if (!D.length) return card('Panier moyen et bénéfice par vente', t('Par mois, de janvier à décembre {y}.', { y }), none());
+  const a = D[0], b = D[D.length - 1];
+  return card('Panier moyen et bénéfice par vente', t('Prix de vente moyen et bénéfice moyen d\'une pièce, chaque mois de {y}.', { y }),
+    keyHTML(eurR(b.pa), t('panier moyen en {m}', { m: mLong(b.m) })) + barsHTML(R.map(x => ({ a: x.pa, b: Math.max(0, x.bv), l: mShort(x.m), dr: futM(x.m) ? '' : mDr(x.m), tag: x.n ? eurR(x.pa) : '', tip: `${mLong(x.m)} · ${t('Panier moyen')} ${eurR(x.pa)} · ${t('Bénéfice par vente')} ${eurR(x.bv)}` })), `<div class="lgd"><span>${t('Panier moyen')}</span><span class="p">${t('Bénéfice par vente')}</span></div>`)
+    + say(D.length > 1 ? (b.pa >= a.pa ? t('Tu vends plus cher qu\'en {m} : {a} contre {b}.', { m: mLong(a.m), a: eurR(b.pa), b: eurR(a.pa) }) : t('Tu vends moins cher qu\'en {m} : {a} contre {b}.', { m: mLong(a.m), a: eurR(b.pa), b: eurR(a.pa) })) : t('Il faut au moins deux mois de ventes pour comparer.')));
+}
+/* En cours : prix d'achat face au prix de vente, une pièce par point (période du Bilan) */
+function scatterCard() {
+  const L = (bilCtx.inP || []).filter(p => (p.achat || 0) > 0 && (p.pv || 0) > 0);
+  if (L.length < 2) return card('Prix d\'achat face au prix de vente', bilCtx.lbl || '', none());
+  const W = 320, H = 200, LX = 34, B = 22, T = 8, R = 8, mx = Math.max(...L.map(p => p.achat)) * 1.1, my = Math.max(...L.map(p => p.pv)) * 1.1;
+  const X = v => LX + v / mx * (W - LX - R), Y = v => H - B - v / my * (H - B - T);
+  const ln = (k, c) => { const x2 = Math.min(mx, my / k); return `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(x2).toFixed(1)}" y2="${Y(x2 * k).toFixed(1)}" style="stroke:${c};stroke-dasharray:4 3;stroke-width:1"/>`; };
+  const pts = L.map(p => { const r = p.pv / p.achat, c = r >= 3 ? '#2E7D57' : r >= 2 ? '#4DAE80' : r >= 1.3 ? '#E0A23A' : '#D64545'; return `<circle cx="${X(p.achat).toFixed(1)}" cy="${Y(p.pv).toFixed(1)}" r="5" style="fill:${c};opacity:.85" data-tip="${esc(title(p) + ' · ' + t('acheté {a}, vendu {v}', { a: eurR(p.achat), v: eurR(p.pv) }) + ' · ×' + r.toFixed(1).replace('.', app.DS || ','))}"/>`; }).join('');
+  const ax = `<line x1="${LX}" y1="${H - B}" x2="${W - R}" y2="${H - B}" style="stroke:var(--line)"/><line x1="${LX}" y1="${T}" x2="${LX}" y2="${H - B}" style="stroke:var(--line)"/><text x="${W - R}" y="${H - 6}" text-anchor="end" style="fill:var(--mute);font-size:9px">${esc(t('prix d\'achat'))} · ${eurR(mx)}</text><text x="${LX - 4}" y="${T + 8}" text-anchor="end" style="fill:var(--mute);font-size:9px">${eurR(my)}</text><text x="${LX + 2}" y="${T + 8}" style="fill:var(--mute);font-size:9px">${esc(t('prix de vente'))}</text>`;
+  const low = L.filter(p => p.pv / p.achat < 1.3).length, x2 = L.filter(p => p.pv / p.achat >= 2).length;
+  return card('Prix d\'achat face au prix de vente', t('Une pièce par point, sur la période ({l}). Trait clair : vendu au même prix ; trait foncé : vendu deux fois plus cher.', { l: bilCtx.lbl || '' }),
+    keyHTML(Math.round(x2 / L.length * 100) + ' %', t('des pièces vendues au moins deux fois leur prix d\'achat'))
+    + `<svg viewBox="0 0 ${W} ${H}" class="scat" role="img" aria-label="${esc(t('Prix d\'achat face au prix de vente'))}">${ax}${ln(1, 'var(--mute)')}${ln(2, 'var(--ink)')}${pts}</svg>`
+    + say(low ? t('{n} pièce(s) vendue(s) à moins de 1,3 fois leur prix d\'achat : ce sont les achats à éviter.', { n: low }) : t('Toutes tes ventes rapportent au moins 1,3 fois leur prix d\'achat.')));
+}
+/* En cours : taux d'écoulement par mois */
+function sellThroughCard() {
+  const L = app.P.filter(bilOk), y = today().slice(0, 4);
+  const R = yearMonths().map(m => { if (futM(m)) return { m, r: null }; const d0 = m + '-01', st = L.filter(p => ok(p.entree) && p.entree < d0 && !(sold(p) && ok(p.dv) && p.dv < d0)).length, ad = addedIn(L, m).length, v = soldIn(L, m).length, base = st + ad; return { m, r: base ? v / base * 100 : null, v, base }; });
+  if (!R.some(x => x.r)) return card('Taux d\'écoulement par mois', t('Par mois, de janvier à décembre {y}.', { y }), none());
+  const D = R.filter(x => x.r != null), best = D.slice().sort((a, b) => b.r - a.r)[0], cur = D.filter(x => x.v).slice(-1)[0] || D[D.length - 1];
+  return card('Taux d\'écoulement par mois', t('Part du stock disponible dans le mois (stock du début + pièces ajoutées) qui a été vendue, en {y}.', { y }),
+    keyHTML(Math.round(cur.r) + ' %', t('écoulé en {m}', { m: mLong(cur.m) }))
+    + lineSVG([{ v: R.map(x => x.r), c: 'var(--mint)', name: t('Écoulement'), det: R.map(x => (futM(x.m) ? '' : mDr(x.m))) }], R.map(x => mShort(x.m)), v => Math.round(v) + ' %', t('Taux d\'écoulement par mois'), R.map(x => mLong(x.m)))
+    + say(t('Ton meilleur mois : {m}, avec {p} % du stock vendu.', { m: mLong(best.m), p: Math.round(best.r) })));
+}
+/* En cours : prix visé face au prix vendu (ce que tu lâches en négociation) */
+function nego2Card() {
+  const L = (bilCtx.inP || []).filter(p => (p.pvise || 0) > 0 && (p.pv || 0) > 0);
+  if (!L.length) return card('Prix visé face au prix vendu', bilCtx.lbl || '', `<div class="hint">${t('Renseigne un prix visé sur tes pièces pour voir ce que tu lâches en négociation.')}</div>`);
+  const gap = p => (p.pvise - p.pv) / p.pvise * 100, avg = sum(L, gap) / L.length, g = {};
+  L.forEach(p => { const k = p.canal || 'Vinted'; (g[k] = g[k] || []).push(gap(p)); });
+  const rows = Object.entries(g).map(([k, l]) => ({ k, v: Math.round(sum(l, x => x) / l.length), sub: tn(l.length, 'vente', 'ventes') })).sort((a, b) => b.v - a.v);
+  return card('Prix visé face au prix vendu', t('Écart moyen entre le prix que tu visais et le prix de vente, sur la période ({l}).', { l: bilCtx.lbl || '' }),
+    keyHTML((avg > 0 ? '−' : '+') + Math.abs(Math.round(avg)) + ' %', t('en moyenne face au prix visé'))
+    + hbars(rows, v => (v > 0 ? '−' : '+') + Math.abs(v) + ' %')
+    + say(avg > 15 ? t('Tu lâches beaucoup en négociation : vise un peu plus haut ou refuse les offres trop basses.') : t('Tu tiens bien tes prix en négociation.')));
+}
+
+app.bilanChartsHTML = () => [euroCard, marginCard, cumulCard, weekdayCard, weeklyCard, ageCard, valueCard, flowCard, provCard, resteCard, pubVsSoldCard, delayCatCard, feesCard, basketCard, scatterCard, sellThroughCard, nego2Card].map(f => { try { return f(); } catch (e) { return ''; } }).join('');
 app.bilanMonthHTML = monthCardHTML;
+
+/* v81 : carte de l'année à côté du calendrier. Suit les filtres du Bilan, pas la période.
+   v82 : plus lisible : une ligne par mois, une colonne par jour (1 à 31), le total du mois au bout de la ligne ;
+   même hauteur que le calendrier sur ordinateur. Plus la case est foncée, plus le chiffre d'affaires du jour est haut. */
+const YMC = ['#CFEBDD', '#8FD0AF', '#4DAE80', '#2E7D57'];
+function yearMapCard() {
+  const y = today().slice(0, 4), td = today(), byD = {};
+  app.P.forEach(p => { if (sold(p) && bilOk(p) && ok(p.dv) && p.dv.startsWith(y)) { const o = byD[p.dv] = byD[p.dv] || { n: 0, ca: 0 }; o.n++; o.ca += p.pv || 0; } });
+  const vals = Object.values(byD).map(o => o.ca).sort((a, b) => a - b), q = f => vals[Math.min(vals.length - 1, Math.floor(vals.length * f))] || 0;
+  const cuts = [q(.25), q(.5), q(.75)], lvl = v => v <= cuts[0] ? 0 : v <= cuts[1] ? 1 : v <= cuts[2] ? 2 : 3;
+  const C = 16, S = 13, CY = 18, SY = 15, LX = 34, TY = 16, RW = 52, W = LX + 31 * C + RW, H = TY + 12 * CY;
+  let cells = '', rows = '', streak = 0, best = 0, bm = null;
+  const head = [1, 5, 10, 15, 20, 25, 31].map(d => `<text x="${LX + (d - 1) * C + S / 2}" y="10" text-anchor="middle" class="ymm">${d}</text>`).join('');
+  for (let mi = 0; mi < 12; mi++) {
+    const m = y + '-' + pad(mi + 1, 2), nd = dim(m), yy = TY + mi * CY; let tot = 0;
+    rows += `<text x="${LX - 6}" y="${yy + 11}" text-anchor="end" class="ymm ymn">${esc(mShort(m))}</text>`;
+    for (let d = 1; d <= nd; d++) {
+      const k = m + '-' + pad(d, 2), o = byD[k], x = LX + (d - 1) * C, we = wdOf(k) >= 5;
+      if (k <= td) { streak = o ? streak + 1 : 0; best = Math.max(best, streak); }
+      if (o) tot += o.ca;
+      const tip = fdd(k) + (o ? ' · ' + tn(o.n, 'vente', 'ventes') + ' · ' + eur(o.ca) : k > td ? '' : ' · ' + t('aucune vente'));
+      cells += `<rect x="${x}" y="${yy}" width="${S}" height="${SY}" rx="3" class="${k > td ? 'fut' : we ? 'we' : ''}${k === td ? ' tod' : ''}"${o ? ` style="fill:${YMC[lvl(o.ca)]}" data-dr="${k}|${k}|${esc(fdd(k))}"` : ''} data-tip="${esc(tip)}"/>`;
+    }
+    if (tot && (!bm || tot > bm[1])) bm = [m, tot];
+    rows += `<text x="${W - 2}" y="${yy + 11}" text-anchor="end" class="ymm ymt"${tot ? ` data-dr="${esc(mDr(m))}"` : ''}>${m > td.slice(0, 7) ? '' : tot ? esc(eurR(tot)) : '—'}</text>`;
+  }
+  const nDays = Object.keys(byD).length;
+  const txt = [bm ? t('Ton meilleur mois : {m}, avec {v}.', { m: mLong(bm[0]), v: eurR(bm[1]) }) : '', best > 1 ? t('Plus longue série : {n} jours d\'affilée avec une vente.', { n: best }) : t('Pas encore deux jours d\'affilée avec une vente.')].filter(Boolean).join(' ');
+  return `<div class="card ymap"><h3>${t('Carte de l\'année')}</h3><p class="sub">${t('Une ligne par mois, une case par jour de {y}. Plus elle est foncée, plus tu as vendu ce jour-là.', { y })}</p>
+  ${keyHTML(nDays, t('jours avec au moins une vente'))}
+  <div class="ymw"><svg viewBox="0 0 ${W} ${H}" class="ymg" role="img" aria-label="${esc(t('Carte de l\'année'))}">${head}${rows}${cells}</svg></div>
+  <div class="yml"><span>${t('Moins')}</span><i></i>${YMC.map(c => `<i style="background:${c}"></i>`).join('')}<span>${t('Plus')}</span><span class="ymwe"><i class="we"></i>${t('week-end')}</span></div>
+  ${nDays ? say(txt) : say(t('Pas encore de vente cette année.'))}</div>`;
+}
+app.yearMapHTML = () => { try { return yearMapCard(); } catch (e) { return ''; } };
 
 /* ---------- rapport mensuel : indicateurs, points forts, points à améliorer, perspectives ---------- */
 export function analyse(m) {
@@ -314,7 +549,7 @@ export function openMonthReport(m0) {
 }
 app.openMonthReport = openMonthReport;
 $('dsh').addEventListener('click', e => { if (e.target.closest('[data-mrep]')) openMonthReport(e.target.closest('[data-mrep]').dataset.mrep.length === 7 ? e.target.closest('[data-mrep]').dataset.mrep : today().slice(0, 7)); });
-export { sum, dim, prevM, monthsBack, mShort, mLong, soldIn, addedIn, pct, sg, wdName, wdOf, card, none, lineSVG, barsHTML, markSeen, objSet, euroBarHTML };
+export { yearMonths, mDr, sum, dim, prevM, monthsBack, mShort, mLong, soldIn, addedIn, pct, sg, wdName, wdOf, card, none, lineSVG, barsHTML, markSeen, objSet, euroBarHTML };
 
 /* ---------- traductions (K : français, English, Italiano, Español, Deutsch), ici pour que ce module reste autonome ---------- */
 if (typeof window !== 'undefined' && window.K) {

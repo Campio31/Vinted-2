@@ -48,8 +48,11 @@ describe('Ligne fiscale : règles déduites du questionnaire', () => {
   it('les réglages ne se tapent plus à la main', async () => {
     await app.openTool('fisc'); await tick(20);
     for (const id of ['f_pl', 'f_tx', 'f_tv', 'f_fj']) expect($(id), id).toBeNull();
-    expect($('fs_q')).toBeTruthy();
-    expect($('shc').textContent).toContain(t('Tes réglages fiscaux'));
+    /* v88 : les réglages fiscaux sont dans Réglages */
+    app.renderComptes();
+    expect($('fiscc').textContent).toContain(t('Réglages fiscaux'));
+    expect($('fiscc').querySelector('[data-fsq]')).toBeTruthy();
+    expect(document.querySelector('.bfisc').querySelector('.fzd, .fzr')).toBeNull();
   });
   it('sans réponse, Ligne fiscale pose les questions ; un particulier a son propre écran', async () => {
     app.setCfg({ fiscQ: null }, true);
@@ -59,7 +62,7 @@ describe('Ligne fiscale : règles déduites du questionnaire', () => {
     $('shc').querySelector('[data-wzo="part"]').click(); await tick(20);
     expect(app.cfg.fiscQ.statut).toBe('part');
     expect(app.cfg.plafond).toBe(0);
-    expect($('shc').textContent).toMatch(/30/);
+    expect(document.querySelector('.bfisc').textContent).toMatch(/30/);
     app.setCfg({ fiscQ: MICRO }, true); R.syncFisc();
   });
 });
@@ -67,9 +70,9 @@ describe('Ligne fiscale : règles déduites du questionnaire', () => {
 describe('Ligne fiscale : graphique et périodes', () => {
   it('le graphique montre le réel, la projection et le plafond, et plus de « marge confortable »', async () => {
     await app.openTool('fisc'); await tick(20);
-    expect($('shc').querySelector('svg.fcg')).toBeTruthy();
-    expect($('shc').querySelector('.fc-l')).toBeTruthy();
-    expect($('shc').textContent).not.toMatch(/Marge confortable|Comfortable margin/i);
+    expect(document.querySelector('.bfisc').querySelector('svg.fcg')).toBeTruthy();
+    expect(document.querySelector('.bfisc').querySelector('.fc-l')).toBeTruthy();
+    expect(document.querySelector('.bfisc').textContent).not.toMatch(/Marge confortable|Comfortable margin/i);
   });
   it('les périodes de déclaration partent de la plus ancienne pièce', () => {
     const old = F.oldestDate();
@@ -124,7 +127,7 @@ describe('Réglages : Confort et Aide ne sont plus des outils', () => {
     for (const x of ['aide', 'confort', 'seuil', 'fourn']) expect(k, x).not.toContain(x);
     localStorage.removeItem('setOpen');
     nav.go('set'); app.renderSet(); await tick(30);
-    expect($('cfc').classList.contains('shut')).toBe(true);
+    expect($('affc').classList.contains('shut')).toBe(true); expect($('affc').contains($('cfc'))).toBe(true);
     expect($('hlp').classList.contains('shut')).toBe(true);
     expect($('cc_o')).toBeTruthy();
     expect($('hlp').querySelector('[data-tool="aide"]')).toBeTruthy();

@@ -6,6 +6,7 @@ import { sheetHead, showSheet } from './tools-index.js';
 import { pseudoKey } from './buyers.js';
 import { CFG0 } from './settings-core.js';
 import { openWizard } from './wizard.js';
+import { barsHTML, lineSVG, mLong, mShort, yearMonths } from './bilan-extra.js';
 
 Object.assign(CFG0,{seuilQ:null,fournQ:null});
 
@@ -27,6 +28,23 @@ export function livesBody(){const LS=liveSessions();if(!LS.length)return`<div cl
  ${hrs.length?`<span class="l" style="display:block;margin-top:14px">${t('Ventes par heure')}</span><div class="hrb">${hrs.map(h=>`<div><i style="height:${Math.max(6,cur.hrs[h]/mx*100)}%"></i><b>${cur.hrs[h]}</b><small>${h} h</small></div>`).join('')}</div>`:''}
  <span class="l" style="display:block;margin-top:14px">${t('Pièces qui ont le mieux marché')}</span>${top.map(p=>`<button type="button" class="li" data-id="${esc(p.id)}" style="margin-top:6px"><div class="m"><b>${esc(title(p))}</b><small>${esc([p.taille,p.acheteur&&'@'+p.acheteur].filter(Boolean).join(' · '))}</small></div><div class="p g">${eur(p.pv)}<small>+${eur(profit(p))}</small></div></button>`).join('')}
  ${prev.length?`<div class="cl cl-${vs>=0?'g':'o'}" style="margin-top:14px"><i></i><div><b>${vs>=0?'+':'−'}${Math.abs(Math.round(vs*100))} % ${t('par rapport à tes lives précédents')}</b><span>${t('Moyenne des {n} lives d\'avant : {c}',{n:prev.length,c:eurR(avg)})}</span></div></div>`:`<div class="hint">${t('C\'est ton premier live enregistré : la comparaison apparaîtra au prochain.')}</div>`}`}
+/* v80 : dans le Bilan, les 5 derniers lives en colonnes (chiffre d'affaires et bénéfice), puis le résumé du dernier ; un toucher ouvre son bilan */
+export function livesMiniBody(){const LS=liveSessions();if(!LS.length)return`<div class="hint">${t('Aucune vente en TikTok Live enregistrée. Vends depuis l\'onglet Live pour voir ton bilan.')}</div>`;
+ const five=LS.slice(0,5).reverse(),last=LS[0],prev=LS.slice(1,5),avg=prev.length?prev.reduce((a,s)=>a+s.S.ca,0)/prev.length:0,vs=avg?last.S.ca/avg-1:null;
+ const cols=five.map(s=>({at:'data-lvo="'+s.d+'"',a:s.S.ca,b:Math.max(0,s.S.ben),l:fd(s.d).slice(0,5),tag:eurR(s.S.ca),tip:fd(s.d)+' · '+t('Chiffre d\'affaires')+' '+eurR(s.S.ca)+' · '+t('Bénéfice net')+' '+eurR(s.S.ben)+' · '+tn(s.S.n,'vente','ventes')}));
+ return`<div class="ckey"><b>${eurR(last.S.ca)}</b><span>${t('au dernier live ({d}) · {n}',{d:fd(last.d),n:tn(last.S.n,'vente','ventes')})}</span>${vs==null?'':`<i class="bka ${vs>=0?'ok':'ko'}">${vs>=0?'↑':'↓'} ${Math.abs(Math.round(vs*100))} %</i>`}</div>${barsHTML(cols,`<div class="lgd"><span>${t('Chiffre d\'affaires')}</span><span class="p">${t('Bénéfice net')}</span></div>`)}
+ <p class="csay">${vs==null?t('C\'est ton premier live enregistré : la comparaison apparaîtra au prochain.'):t(vs>=0?'Ton dernier live fait mieux que la moyenne des précédents ({a}).':'Ton dernier live fait moins bien que la moyenne des précédents ({a}).',{a:eurR(avg)})} <button type="button" class="chip sm" data-tool="lives">${t('Bilan des lives')} ›</button></p>`}
+/* v84 : plus lisible : une barre par mois d'achat, découpée selon le temps qu'ont mis les pièces à se vendre
+   (moins de 30 jours, 30 à 60, 60 à 90, plus de 90), le reste est encore en stock. Plus la barre est verte, plus les achats partent vite. */
+export const QCOL=['#2E7D57','#6DBE8F','#E0A23A','#D9713A','var(--soft)'],QLAB=['vendues en moins de 30 jours','vendues entre 30 et 60 jours','vendues entre 60 et 90 jours','vendues après 90 jours','encore en stock'];
+export function cohorteChart(){const y=today().slice(0,4),g={};app.P.filter(p=>ok(p.entree)&&p.entree.startsWith(y)).forEach(p=>{(g[p.entree.slice(0,7)]=g[p.entree.slice(0,7)]||[]).push(p)});
+ const R=yearMonths().filter(m=>g[m]).map(m=>{const L=g[m],c=[0,0,0,0,0];L.forEach(p=>{if(sold(p)&&ok(p.dv)){const d=days(p.entree,p.dv);c[d<30?0:d<60?1:d<90?2:3]++}else c[4]++});const n=L.length,age=days(m+'-01',today());return{m,n,c,r60:(c[0]+c[1])/n,young:age<60}});
+ if(!R.length)return`<div class="hint">${t('Aucune pièce achetée cette année pour l\'instant.')}</div>`;
+ const rows=R.map(r=>`<div class="cqr" data-coh="${r.m}" role="button" tabindex="0" data-tip="${esc(mLong(r.m)+' · '+tn(r.n,'pièce achetée','pièces achetées')+' · '+r.c.map((v,i)=>v?t(QLAB[i])+' '+v:'').filter(Boolean).join(' · '))}"><span class="ql"><b>${esc(mShort(r.m))}</b><small>${tn(r.n,'pièce','pièces')}</small></span><span class="qb">${r.c.map((v,i)=>v?`<i style="width:${(v/r.n*100).toFixed(1)}%;background:${QCOL[i]}"></i>`:'').join('')}</span><b class="qp">${Math.round((r.n-r.c[4])/r.n*100)} %</b></div>`).join('');
+ const ok3=R.filter(r=>r.n>=3&&!r.young),best=ok3.slice().sort((a,b)=>b.r60-a.r60)[0];
+ return`${best?`<div class="ckey"><b>${mLong(best.m)}</b><span>${t('tes meilleurs achats : {p} vendus en moins de 60 jours',{p:Math.round(best.r60*100)+' %'})}</span></div>`:''}<div class="cqh"><span></span><span>${t('Ce que sont devenues les pièces achetées ce mois-là')}</span><span>${t('vendues')}</span></div>${rows}
+ <div class="qlg">${QLAB.map((l,i)=>`<span><i style="background:${QCOL[i]}"></i>${t(l)}</span>`).join('')}</div>
+ <p class="csay">${t('Une barre par mois d\'achat. Plus elle est verte, plus ces pièces sont parties vite ; le gris est ce qui reste en stock. Les achats des deux derniers mois n\'ont pas encore eu le temps de se vendre.')} ${t('Touche une barre pour voir les pièces.')} <button type="button" class="chip sm" data-tool="cohortes">${t('Tableau détaillé')} ›</button></p>`}
 export function openLives(){showSheet(sheetHead(t('Bilan des lives'))+`<div class="card" id="lvb">${livesBody()}</div>`);$('shc').onclick=e=>{const d=e.target.closest('[data-ld]');if(d){app.liveSelD=d.dataset.ld;$('lvb').innerHTML=livesBody()}}}
 
 /* --- cohortes : pièces entrées le même mois --- */

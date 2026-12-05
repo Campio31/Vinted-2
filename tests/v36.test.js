@@ -17,12 +17,12 @@ afterEach(() => { app.setCfg({ rules: {}, ruleSnooze: {}, apLog: [], apStats: { 
 const base = () => app.P.find(p => p.statut === 'Disponible');
 const mk = (id, o) => { const p = Object.assign({}, base(), { id }, o); app.P.push(p); return p; };
 
-describe('Règles de Max : définition et réglages', () => {
-  it('neuf règles prêtes, toutes actives au départ, réglables dans Réglages', async () => {
-    expect(A.RULES).toHaveLength(9);
+describe('Règles de Syno : définition et réglages', () => {
+  it('treize règles prêtes, toutes actives au départ, réglables dans Réglages', async () => {
+    expect(A.RULES).toHaveLength(13);
     expect(A.RULES.every(r => A.ruleOn(r.id))).toBe(true);
     nav.go('set'); app.renderSet(); await tick(30);
-    expect($('rlc').querySelectorAll('[data-ru]')).toHaveLength(9);
+    expect($('rlc').querySelectorAll('[data-ru]')).toHaveLength(13);
     expect($('rlc').classList.contains('shut')).toBe(true);
     $('rlc').querySelector('[data-ru="colis"]').checked = false;
     $('rlc').querySelector('[data-ru="colis"]').dispatchEvent(new Event('change', { bubbles: true }));
@@ -38,7 +38,7 @@ describe('Règles de Max : définition et réglages', () => {
   });
 });
 
-describe('Règles de Max : effet sur « Ma journée »', () => {
+describe('Règles de Syno : effet sur « Ma journée »', () => {
   it('une règle coupée fait disparaître sa tâche', () => {
     mk('ru-1', { statut: 'Disponible', pub: undefined });
     expect(A.tasksToday().some(x => x.id === 'pub')).toBe(true);
@@ -81,17 +81,17 @@ describe('Règles de Max : effet sur « Ma journée »', () => {
   it('« Pas maintenant » reporte la règle à demain et l\'inscrit au journal', async () => {
     A.setRule('pub', { p: 3 });
     for (let i = 0; i < 5; i++) mk('ru-s' + i, { statut: 'Disponible', pub: undefined });
-    nav.go('dash'); app.renderDash(); await tick(20);
-    $('dsh').querySelector('[data-ap="later:pub"]').click(); await tick(30);
+    nav.go('list'); app.renderAll(); app.openTodo('list'); await tick(20);
+    $('shc').querySelector('.todoh [data-ap="later:pub"]').click(); await tick(30);
     expect(A.tasksToday().some(x => x.id === 'pub')).toBe(false);
     expect(app.cfg.apLog[0]).toMatchObject({ k: 'rule', res: 'later' });
   });
   it('appliquer un lot issu d\'une règle l\'inscrit avec le nom de la règle', async () => {
     A.setRule('pub', { p: 3 });
     for (let i = 0; i < 5; i++) mk('ru-a' + i, { statut: 'Disponible', pub: undefined });
-    nav.go('dash'); app.renderDash(); await tick(20);
-    $('dsh').querySelector('[data-ap="open:pub"]').click(); await tick(20);
-    $('dsh').querySelector('[data-ap="do:pub"]').click(); await tick(40);
+    nav.go('list'); app.renderAll(); app.openTodo('list'); await tick(20);
+    $('shc').querySelector('.todoh [data-ap="open:pub"]').click(); await tick(20);
+    $('shc').querySelector('.todoh [data-ap="do:pub"]').click(); await tick(40);
     expect(app.cfg.apLog[0].rule).toBe('Nouvelles pièces');
   });
   it('une règle ignorée 3 jours de suite propose de se désactiver', () => {

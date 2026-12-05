@@ -4,7 +4,7 @@ import { bilCtx, bilOk, group, hbars, stats } from './dashboard.js';
 import { MOIS } from './gamification.js';
 import { sheetHead, showSheet } from './tools-index.js';
 import { closeSheet } from './piece-sheet.js';
-import { analyse, barsHTML, card, dim, lineSVG, mShort, markSeen, monthsBack, pct, prevM, scoreLabel, scoreOf, sg, soldIn, sum } from './bilan-extra.js';
+import { yearMonths, analyse, barsHTML, card, dim, lineSVG, mDr, mShort, markSeen, monthsBack, pct, prevM, scoreLabel, scoreOf, sg, soldIn, sum } from './bilan-extra.js';
 
 /* ---------- Bilan : comparer deux périodes, saisonnalité, objectifs par indicateur, résumé, rappel du rapport, analyse de chaque ballot ---------- */
 
@@ -69,15 +69,15 @@ const PILL = { ok: ['Atteint', '#1D9E75'], pace: ['Dans le rythme', '#2F6FDE'], 
 /** Anneau de progression : p = part de l'objectif atteinte (0 à 1), c = couleur, txt = texte au centre. */
 function ring(p, c, txt) {
   const R = 30, L = 2 * Math.PI * R, f = Math.max(0, Math.min(1, p));
-  return `<svg viewBox="0 0 76 76" width="76" height="76" role="img" aria-label="${esc(txt)}" style="display:block;margin:0 auto"><circle cx="38" cy="38" r="${R}" fill="none" stroke="#F3D3E0" stroke-width="8"/><circle cx="38" cy="38" r="${R}" fill="none" stroke="${c}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(L * f).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 38 38)"/><text x="38" y="43" text-anchor="middle" style="font-size:17px;font-weight:800;fill:#3a1424;font-variant-numeric:tabular-nums">${esc(txt)}</text></svg>`;
+  return `<svg viewBox="0 0 76 76" width="76" height="76" role="img" aria-label="${esc(txt)}" style="display:block;margin:0 auto"><circle cx="38" cy="38" r="${R}" fill="none" style="stroke:var(--soft)" stroke-width="8"/><circle cx="38" cy="38" r="${R}" fill="none" stroke="${c}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(L * f).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 38 38)"/><text x="38" y="43" text-anchor="middle" style="font-size:17px;font-weight:800;fill:var(--ink);font-variant-numeric:tabular-nums">${esc(txt)}</text></svg>`;
 }
-/** Objectifs détaillés : une tuile par objectif (anneau, valeur, état), sur le fond rose de l'onglet Général. */
+/** Objectifs détaillés : une tuile par objectif (anneau, valeur, état). */
 function objCard() {
-  const L = objState(), head = `<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px"><b style="flex:1;font-size:15px;color:#7A1B3D">${t('Objectifs détaillés')}</b><button type="button" class="chip sm" data-obj="1" style="background:#fff;border-color:#F3D3E0;color:#99224F">${L.length ? t('Modifier') : t('Fixer mes objectifs')}</button></div>`;
-  const wrap = body => `<div class="card bobj" style="background:#FCE7F0;color:#3a1424;border:0">${head}${body}</div>`;
-  if (!L.length) return wrap(`<p style="margin:0;font-size:13px;line-height:1.4;color:#7A1B3D">${t('Fixe un objectif de ventes, de marge ou de délai de vente : le Bilan te dit si tu es dans le rythme.')}</p>`);
+  const L = objState(), head = `<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px"><b style="flex:1;font-size:15px">${t('Objectifs détaillés')}</b><button type="button" class="chip sm" data-obj="1">${L.length ? t('Modifier') : t('Fixer mes objectifs')}</button></div>`;
+  const wrap = body => `<div class="card bobj">${head}${body}</div>`;
+  if (!L.length) return wrap(`<p style="margin:0;font-size:13px;line-height:1.4;color:var(--mute)">${t('Fixe un objectif de ventes, de marge ou de délai de vente : le Bilan te dit si tu es dans le rythme.')}</p>`);
   return wrap(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px">${L.map(x => { const c = PILL[x.s][1], pc = x.s === 'wait' ? '—' : Math.round(Math.min(x.p, 9.99) * 100) + '%';
-    return `<div style="background:#fff;border-radius:16px;padding:10px 6px 10px;text-align:center;min-width:0">${ring(x.s === 'wait' ? 0 : x.p, c, pc)}<div style="font-size:12px;font-weight:700;margin-top:6px;line-height:1.2">${esc(x.l)}</div><div style="font-size:13px;font-variant-numeric:tabular-nums;margin-top:2px"><b>${esc(x.v)}</b> <span style="color:#8a5a6c">/ ${esc(x.tg)}</span></div><span style="display:inline-block;margin-top:5px;font-size:11px;font-weight:700;color:#fff;background:${c};border-radius:999px;padding:2px 8px">${t(PILL[x.s][0])}</span>${x.hint ? `<div style="font-size:11px;color:#8a5a6c;margin-top:5px;line-height:1.3">${esc(x.hint)}</div>` : ''}</div>`; }).join('')}</div>`);
+    return `<div style="background:var(--bg);border-radius:14px;padding:10px 6px 10px;text-align:center;min-width:0">${ring(x.s === 'wait' ? 0 : x.p, c, pc)}<div style="font-size:12px;font-weight:700;margin-top:6px;line-height:1.2">${esc(x.l)}</div><div style="font-size:13px;font-variant-numeric:tabular-nums;margin-top:2px"><b>${esc(x.v)}</b> <span style="color:var(--mute)">/ ${esc(x.tg)}</span></div><span style="display:inline-block;margin-top:5px;font-size:11px;font-weight:700;color:#fff;background:${c};border-radius:999px;padding:2px 8px">${t(PILL[x.s][0])}</span>${x.hint ? `<div style="font-size:11px;color:var(--mute);margin-top:5px;line-height:1.3">${esc(x.hint)}</div>` : ''}</div>`; }).join('')}</div>`);
 }
 export function openObjectifs() {
   const o = app.cfg.objx || {}, f = (id, lab, unit, v) => `<div style="margin:0 0 12px"><span class="l">${lab}</span><div class="price"><input type="text" inputmode="decimal" id="${id}" value="${v > 0 ? v : ''}" placeholder="0"><span>${unit}</span></div></div>`;
@@ -99,17 +99,17 @@ export function summarySentence() {
   const late = objState().find(x => x.s === 'late'); if (late) s += ' ' + t('Objectif en retard : {o}.', { o: late.l });
   return s;
 }
-/* palette de l'onglet Général : rose poudré et prune, sur fond clair */
-const G = { ink: '#3B1F2B', mute: '#8C6B77', line: '#F1D5DF', track: '#EBD3DC', accent: '#C2456B' };
+/* v75 : palette neutre (couleurs du thème, clair ou sombre) */
+const G = { ink: 'var(--ink)', mute: 'var(--mute)', line: 'var(--line)', track: 'var(--soft)', accent: '#3D7BD9' };
 const lvColor = v => (v >= 80 ? '#2E9E6B' : v >= 60 ? G.accent : v >= 40 ? '#D98A2B' : '#C4443F');
 /** Score du mois en grand : anneau, mention, détail des 4 critères ; le résumé en une phrase passe en dessous, discret. */
 function sumCard() {
   const m = today().slice(0, 7), sc = analyse(m).score, c = lvColor(sc.total), R = 54, L = 2 * Math.PI * R;
-  const ringSvg = `<svg viewBox="0 0 132 132" width="132" height="132" role="img" aria-label="${esc(t('Score du mois'))} ${sc.total} / 100" style="display:block;flex:none"><circle cx="66" cy="66" r="${R}" fill="none" stroke="${G.track}" stroke-width="12"/><circle cx="66" cy="66" r="${R}" fill="none" stroke="${c}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(L * Math.max(0.01, sc.total / 100)).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 66 66)"/><text x="66" y="76" text-anchor="middle" style="font-size:44px;font-weight:800;fill:${G.ink};font-variant-numeric:tabular-nums">${sc.n ? sc.total : '—'}</text><text x="66" y="98" text-anchor="middle" style="font-size:13px;fill:${G.mute}">/ 100</text></svg>`;
+  const ringSvg = `<svg viewBox="0 0 132 132" width="132" height="132" role="img" aria-label="${esc(t('Score du mois'))} ${sc.total} / 100" style="display:block;flex:none"><circle cx="66" cy="66" r="${R}" fill="none" style="stroke:${G.track}" stroke-width="12"/><circle cx="66" cy="66" r="${R}" fill="none" stroke="${c}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(L * Math.max(0.01, sc.total / 100)).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 66 66)"/><text x="66" y="76" text-anchor="middle" style="font-size:44px;font-weight:800;fill:${G.ink};font-variant-numeric:tabular-nums">${sc.n ? sc.total : '—'}</text><text x="66" y="98" text-anchor="middle" style="font-size:13px;fill:${G.mute}">/ 100</text></svg>`;
   const bars = sc.parts.map(p => `<div style="display:flex;align-items:center;gap:8px;font-size:12px;margin:5px 0;color:${G.ink}"><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t(p.k)}</span><span style="width:60px;height:7px;background:${G.track};border-radius:4px;overflow:hidden;flex:none"><i style="display:block;height:100%;width:${sc.n ? p.pts / p.max * 100 : 0}%;background:${c}"></i></span><b style="width:36px;text-align:right;font-variant-numeric:tabular-nums">${sc.n ? p.pts + '/' + p.max : '—'}</b></div>`).join('');
-  return `<div class="card bsum" style="background:linear-gradient(135deg,#FFF7F9,#FBEAF0);border:1px solid ${G.line};border-radius:26px;padding:18px;color:${G.ink}">
+  return `<div class="card bsum" style="padding:18px">
   <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap"><div style="margin:0 auto">${ringSvg}</div><div style="flex:1;min-width:170px"><div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:${G.mute};font-weight:700">${t('Score du mois')}</div><div style="display:inline-block;margin:4px 0 6px;padding:3px 12px;border-radius:999px;background:${c};color:#fff;font-size:15px;font-weight:800">${sc.n ? t(scoreLabel(sc.total)) : t('À redresser')}</div>${bars}</div></div>
-  <div style="display:flex;align-items:center;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid ${G.line}"><p style="margin:0;flex:1;font-size:13px;line-height:1.4;color:${G.mute}">${esc(summarySentence())}</p><button type="button" class="chip sm" data-mrep="1" style="flex:none;background:#fff;border-color:${G.line};color:${G.accent};font-weight:700">${t('Voir le rapport')} ›</button></div></div>`;
+  <div style="display:flex;align-items:center;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid ${G.line}"><p style="margin:0;flex:1;font-size:13px;line-height:1.4;color:${G.mute}">${esc(summarySentence())}</p><button type="button" class="chip sm" data-mrep="1" style="flex:none;font-weight:700">${t('Voir le rapport')} ›</button></div></div>`;
 }
 export function noteMonth() {
   const td = today(), pm = prevM(td.slice(0, 7));
@@ -150,25 +150,70 @@ app.openBallot = openBallot;
 
 /* ===== graphiques de l'onglet Général : score, plateformes, objectifs ===== */
 function scoreHistCard() {
-  const ms = monthsBack(6), sc = ms.map(m => scoreOf(app.P, m)), vals = sc.map(s => (s.n ? s.total : null)), sub = t('Score sur 100, mois par mois');
+  const ms = yearMonths(), sc = ms.map(m => scoreOf(app.P, m)), vals = sc.map(s => (s.n ? s.total : null)), sub = t('Score sur 100, mois par mois');
   if (!vals.some(v => v != null)) return card('Évolution du score', sub, `<div class="hint">${t('Pas encore de données.')}</div>`);
   const best = vals.reduce((b, v, i) => (v != null && (b < 0 || v > vals[b]) ? i : b), -1);
-  return card('Évolution du score', sub, lineSVG([{ v: vals, c: G.accent, dots: true }], ms.map(m => mShort(m)), v => String(Math.round(v)), t('Évolution du score')) + `<div class="hint">${t('Meilleur mois : {m}, {s} / 100.', { m: MOIS[+ms[best].slice(5, 7) - 1], s: vals[best] })}</div>`);
+  return card('Évolution du score', sub, lineSVG([{ v: vals, c: G.accent, dots: true, name: t('Score du mois'), det: ms.map(mDr) }], ms.map(m => mShort(m)), v => String(Math.round(v)), t('Évolution du score')) + `<div class="hint">${t('Meilleur mois : {m}, {s} / 100.', { m: MOIS[+ms[best].slice(5, 7) - 1], s: vals[best] })}</div>`);
 }
 const PFCOL = ['#C2456B', '#2F6FDE', '#1D9E75', '#E07B12', '#7B5CD6', '#9AA0A6'];
-function pfRingCard() {
-  const L = bilCtx.inP || [], sub = t('Chiffre d\'affaires {l}', { l: bilCtx.lbl || '' }), g = {};
-  L.forEach(x => { const k = x.canal || 'Vinted'; g[k] = (g[k] || 0) + (x.pv || 0); });
-  const rows = Object.entries(g).sort((a, b) => b[1] - a[1]), tot = sum(rows, r => r[1]);
-  if (!tot) return card('Chiffre d\'affaires par plateforme', sub, `<div class="hint">${t('Pas encore de données.')}</div>`);
+/* v78 : « Chiffre d'affaires par plateforme » et « Par plateforme » (bénéfice) réunis en une carte, rangée dans Finance.
+   v80 : chaque ligne donne aussi la marge et les frais moyens par vente ; « Par compte » prend la même présentation. */
+const ckey = (v, l) => `<div class="ckey"><b>${v}</b><span>${l}</span></div>`;
+const csay = s => `<p class="csay">${s}</p>`;
+/** Carte anneau + tableau : keyOf(x) donne le groupe d'une vente, label(k) son nom, dg(k) le filtre de détail (ou ''). */
+function groupCard(title, keyOf, label, dg, extra, pre) {
+  pre = pre || '';
+  const L = bilCtx.inP || [], sub = t('Chiffre d\'affaires et bénéfice net {l}', { l: bilCtx.lbl || '' }), g = {};
+  L.forEach(x => { const k = keyOf(x); if (k != null) (g[k] = g[k] || []).push(x); });
+  const rows = Object.entries(g).map(([k, xs]) => { const S = stats(xs); return { k, ca: S.ca, ben: S.ben, n: S.n, marge: S.ca ? S.ben / S.ca * 100 : 0, fr: S.n ? S.fr / S.n : 0 }; }).sort((a, b) => b.ca - a.ca), tot = sum(rows, r => r.ca);
+  if (!tot) return card(title, sub, pre + `<div class="hint">${t('Pas encore de données.')}</div>`);
   const R = 42, C = 2 * Math.PI * R; let off = 0;
-  const arcs = rows.map(([k, v], i) => { const len = v / tot * C, s = `<circle cx="60" cy="60" r="${R}" fill="none" stroke="${PFCOL[i % PFCOL.length]}" stroke-width="16" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 60 60)"/>`; off += len; return s; }).join('');
-  const donut = `<svg viewBox="0 0 120 120" width="150" height="150" role="img" aria-label="${esc(t('Chiffre d\'affaires par plateforme'))}" style="display:block;flex:none;margin:0 auto"><circle cx="60" cy="60" r="${R}" fill="none" stroke="${G.track}" stroke-width="16"/>${arcs}<text x="60" y="64" text-anchor="middle" style="font-size:15px;font-weight:800;fill:${G.ink}">${eurR(tot)}</text></svg>`;
-  const leg = rows.map(([k, v], i) => `<div style="display:flex;align-items:center;gap:8px;font-size:14px;margin:4px 0"><i style="width:10px;height:10px;border-radius:50%;background:${PFCOL[i % PFCOL.length]};flex:none"></i><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(tv(k))}</span><b style="font-variant-numeric:tabular-nums">${eurR(v)}</b><span style="width:38px;text-align:right;color:var(--mute)">${Math.round(v / tot * 100)} %</span></div>`).join('');
-  return card('Chiffre d\'affaires par plateforme', sub, `<div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">${donut}<div style="flex:1;min-width:170px">${leg}</div></div>`);
+  const arcs = rows.map((r, i) => { const len = r.ca / tot * C, s = `<circle${dg(r.k) ? ` data-dg="${esc(dg(r.k))}"` : ''} data-tip="${esc(label(r.k) + ' · ' + t('Chiffre d\'affaires') + ' ' + eurR(r.ca) + ' · ' + t('Bénéfice net') + ' ' + eurR(r.ben))}" class="arc" cx="60" cy="60" r="${R}" fill="none" stroke="${PFCOL[i % PFCOL.length]}" stroke-width="16" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 60 60)"/>`; off += len; return s; }).join('');
+  const donut = `<svg viewBox="0 0 120 120" width="150" height="150" role="img" aria-label="${esc(t(title))}" style="display:block;flex:none;margin:0 auto"><circle cx="60" cy="60" r="${R}" fill="none" style="stroke:${G.track}" stroke-width="16"/>${arcs}<text x="60" y="64" text-anchor="middle" style="font-size:15px;font-weight:800;fill:${G.ink}">${eurR(tot)}</text></svg>`;
+  const mx = Math.max(1, ...rows.map(r => Math.max(r.ca, r.ben)));
+  const head = `<div class="pgh"><span></span><span>${t('Chiffre d\'affaires')}</span><span>${t('Bénéfice net')}</span><span>${t('Marge')}</span><span>${t('Frais / vente')}</span></div>`;
+  const leg = rows.map((r, i) => `<div class="pgr"${dg(r.k) ? ` data-dg="${esc(dg(r.k))}"` : ''} data-tip="${esc(label(r.k) + ' · ' + tn(r.n, 'vente', 'ventes') + ' · ' + Math.round(r.ca / tot * 100) + ' %')}"><span class="pgn"><i style="background:${PFCOL[i % PFCOL.length]}"></i><b>${esc(label(r.k))}</b><small>${tn(r.n, 'vente', 'ventes')} · ${Math.round(r.ca / tot * 100)} %${extra ? extra(r.k) : ''}</small></span><span class="pgv"><b>${eurR(r.ca)}</b><em><u class="c" style="width:${(r.ca / mx * 100).toFixed(1)}%"></u></em></span><span class="pgv"><b${r.ben < 0 ? ' style="color:var(--red)"' : ''}>${eurR(r.ben)}</b><em><u class="p" style="width:${(Math.max(0, r.ben) / mx * 100).toFixed(1)}%"></u></em></span><span class="pgm">${Math.round(r.marge)} %</span><span class="pgm">${eurR(r.fr)}</span></div>`).join('');
+  const best = rows.filter(r => r.n >= 2).sort((a, b) => b.marge - a.marge)[0] || rows[0];
+  return card(title, sub, pre + ckey(label(rows[0].k), t('{p} % du chiffre d\'affaires', { p: Math.round(rows[0].ca / tot * 100) })) + `<div class="pgw">${donut}<div class="pgt">${head}${leg}</div></div>`
+    + (rows.length > 1 ? csay(t('{k} garde le plus de marge : {m} % de ce que tu y encaisses.', { k: label(best.k), m: Math.round(best.marge) })) : ''));
 }
+/* v96 : « Par plateforme » et « Par compte » réunis en une carte : deux pastilles pour passer de l'un à l'autre */
+const PGB = [['pf', 'Plateforme'], ['cpt', 'Compte']];
+function pfRingCard() {
+  const CP = app.hasComptes && app.hasComptes() ? app.comptes() : [], pf = pre => groupCard('Par plateforme', x => x.canal || 'Vinted', k => tv(k), k => 'canal|' + k, null, pre);
+  if (CP.length < 2) return pf('');
+  const by = LSg('pgBy', 'pf') === 'cpt' ? 'cpt' : 'pf';
+  const chips = `<div class="chips csv" role="group" aria-label="${esc(t('Classer par'))}">${PGB.map(([k, l]) => `<button type="button" class="chip sm${k === by ? ' on' : ''}" data-pgb="${k}">${t(l)}</button>`).join('')}</div>`;
+  return by === 'cpt' ? compteCard(CP, chips) : pf(chips);
+}
+function compteCard(CP, chips) {
+  const nm = id => (CP.find(c => c.id === id) || {}).n || id;
+  return groupCard('Par compte', x => { const c = app.compteOf(x); return c ? c.id : null; }, nm, id => 'cpt|' + id, id => ((CP.find(c => c.id === id) || {}).fiscal === false ? ' · ' + t('hors déclaration') : ''), chips);
+}
+/* v80 : « Ce qui se vend » remplace « Par catégorie » et « Meilleures marques » : un classement par catégorie, marque ou taille */
+const CSV = [['cat', 'Catégorie'], ['marque', 'Marque'], ['taille', 'Taille']];
+function sellCard() {
+  let by = LSg('csvBy', 'cat'); if (!CSV.some(c => c[0] === by)) by = 'cat';
+  const L = (bilCtx.inP || []).filter(x => x[by]), sub = t('Bénéfice net {l}', { l: bilCtx.lbl || '' }), g = {};
+  const chips = `<div class="chips csv" role="group" aria-label="${esc(t('Classer par'))}">${CSV.map(([k, l]) => `<button type="button" class="chip sm${k === by ? ' on' : ''}" data-csv="${k}">${t(l)}</button>`).join('')}</div>`;
+  L.forEach(x => { (g[x[by]] = g[x[by]] || []).push(x); });
+  const rows = Object.entries(g).map(([k, xs]) => { const S = stats(xs); return { k, n: S.n, ben: S.ben, marge: S.ca ? S.ben / S.ca * 100 : 0, delai: S.delai }; }).sort((a, b) => b.ben - a.ben).slice(0, 8);
+  if (!rows.length) return card('Ce qui se vend', sub, chips + `<div class="hint">${t('Pas encore de données.')}</div>`);
+  const mx = Math.max(1, ...rows.map(r => Math.abs(r.ben))), lab = k => (by === 'marque' || by === 'taille' ? k : tv(k));
+  const head = `<div class="svr sh"><span></span><span>${t('Bénéfice net')}</span><span>${t('Ventes')}</span><span>${t('Marge')}</span><span>${t('Délai')}</span></div>`;
+  const body = rows.map((r, i) => `<div class="svr${i < 3 ? ' ' + ['md-gold', 'md-silver', 'md-bronze'][i] : ''}" data-dg="${esc(by + '|' + r.k)}" data-tip="${esc(lab(r.k) + ' · ' + eurR(r.ben) + ' · ' + tn(r.n, 'vente', 'ventes'))}"><span><i>${i + 1}</i><b>${esc(lab(r.k))}</b></span><span class="pgv"><b${r.ben < 0 ? ' style="color:var(--red)"' : ''}>${eurR(r.ben)}</b><em><u class="p" style="width:${(Math.max(0, r.ben) / mx * 100).toFixed(1)}%"></u></em></span><span>${r.n}</span><span>${Math.round(r.marge)} %</span><span>${r.n ? dj(r.delai) : '—'}</span></div>`).join('');
+  const fast = rows.filter(r => r.n >= 2).sort((a, b) => a.delai - b.delai)[0];
+  return card('Ce qui se vend', sub, chips + ckey(lab(rows[0].k), t('rapporte le plus : {b}', { b: eurR(rows[0].ben) })) + `<div class="svt">${head}${body}</div>` + (fast ? csay(t('{k} part le plus vite : {d} en moyenne.', { k: lab(fast.k), d: dj(fast.delai) })) : ''));
+}
+/* v80 : « Stock actuel » devient « À relancer » : les pièces en ligne depuis 30 jours et plus, avec le prix conseillé */
+app.relanceHTML = (st, old) => {
+  const imm = sum(old, x => x.achat), sub = t('En ligne depuis 30 jours et plus');
+  if (!old.length) return card('À relancer', sub, ckey('0', t('pièce qui stagne')) + csay(t('Aucune pièce en ligne ne stagne depuis plus de 30 jours.')));
+  const list = old.slice(0, 6).map(x => { const a = app.advice ? app.advice(x) : {}; return `<button type="button" class="li" data-id="${esc(x.id)}" style="margin-bottom:6px"><div class="m"><b>${esc(title(x))}</b><small>${esc([x.taille, tv(x.cat)].filter(Boolean).join(' · '))}</small></div><div class="p"><span class="tag x">${dj(days(x.pub, today()))}</span>${a && a.ok ? `<small>${t('conseillé {p}', { p: eur(a.reco) })}</small>` : ''}</div></button>`; }).join('');
+  return card('À relancer', sub, ckey(String(old.length), t('{c} immobilisés, sur {n} en stock', { c: eurR(imm), n: tn(st.length, 'pièce', 'pièces') })) + list + (old.length > 6 ? `<div class="hint">${t('{n} de plus', { n: old.length - 6 })}</div>` : '') + csay(t('Baisse le prix au prix conseillé ou repartage ces pièces pour les remettre en tête.')));
+};
 function objHistCard() {
-  const o = app.cfg.objx || {}, ms = monthsBack(6), sub = t('Les objectifs détaillés, atteints ou non');
+  const o = app.cfg.objx || {}, ms = yearMonths(), sub = t('Les objectifs détaillés, atteints ou non');
   const defs = [['ventes', t('Ventes du mois'), st => st.n >= +o.ventes], ['marge', t('Marge du mois'), st => st.n >= 3 && st.marge * 100 >= +o.marge], ['delai', t('Délai avant la vente'), st => st.n >= 3 && st.delai <= +o.delai]].filter(d => +o[d[0]] > 0);
   if (!defs.length) return card('Objectifs mois par mois', sub, `<div class="hint">${t('Fixe un objectif de ventes, de marge ou de délai de vente : le Bilan te dit si tu es dans le rythme.')}</div><button type="button" class="btn sm sec" data-obj="1" style="margin-top:8px">${t('Fixer mes objectifs')}</button>`);
   const stM = ms.map(m => stats(soldIn(app.P, m)));
@@ -180,10 +225,18 @@ function objHistCard() {
 /* ===== branchement dans le Bilan ===== */
 const safe = f => () => { try { return f(); } catch (e) { return ''; } };
 const charts0 = app.bilanChartsHTML, month0 = app.bilanMonthHTML;
-app.bilanChartsHTML = () => (charts0 ? charts0() : '') + safe(scoreHistCard)() + safe(pfRingCard)() + safe(objHistCard)() + safe(compareCard)() + safe(seasonCard)();
+app.bilanChartsHTML = () => (charts0 ? charts0() : '') + safe(scoreHistCard)() + safe(pfRingCard)() + safe(sellCard)() + safe(objHistCard)() + safe(compareCard)() + safe(seasonCard)();
 app.bilanMonthHTML = () => (month0 ? month0() : '') + safe(objCard)() + safe(sumCard)() + safe(noteCard)();
 $('dsh').addEventListener('click', e => {
   if (e.target.closest('[data-obj]')) return openObjectifs();
+  const cv = e.target.closest('[data-csv]'); if (cv) { const go = () => { LSs('csvBy', cv.dataset.csv); app.renderDash(); }; if (app.keepDashPos) app.keepDashPos(cv, go); else go(); return; }
+  const pg = e.target.closest('[data-pgb]'); if (pg) {
+    /* la carte change de titre (plateforme / compte) : on la retrouve par ses pastilles pour qu'elle reste au même endroit */
+    const y0 = pg.getBoundingClientRect().top; LSs('pgBy', pg.dataset.pgb); app.renderDash();
+    const n = document.querySelector('#dsh [data-pgb]'), d = n ? n.getBoundingClientRect().top - y0 : 0;
+    if (Math.abs(d) > 1 && typeof scrollBy === 'function') try { scrollBy(0, d); } catch (er) { /* jsdom */ }
+    return;
+  }
   const nx = e.target.closest('[data-bnx]'); if (nx) { markSeen(nx.dataset.bnx); const c = nx.closest('.bnote'); if (c) c.remove(); return; }
   const bl = e.target.closest('[data-ballot]'); if (bl) openBallot(bl.dataset.ballot);
 });

@@ -11,17 +11,21 @@ afterEach(() => { D.bilSet({ pf: '', cat: '', marque: '', prov: '', genre: '' })
 const secCard = k => document.querySelector(`#dsh h3[data-sec="${k}"]`)?.closest('.card');
 
 describe('Bilan : bénéfice net en haut, indicateur du mois, 6 graphiques par onglet', () => {
-  it('le bénéfice sur 90 jours n\'est plus en haut ; le score est au-dessus d\'un seul cadran d\'objectifs', () => {
+  it('v76 : chiffres clés, grand graphique avec l\'objectif à droite, puis objectifs détaillés et score côte à côte', () => {
     app.setCfg({ goal: 800, goalMode: 'net', goalCA: 0 }, true); app.renderDash();
     const box = document.getElementById('dsh'), hero = box.querySelector('.hero'), goal = box.querySelector('.gcard'), bmo = box.querySelector('.bmo'), sum = box.querySelector('.bsum');
     expect(goal).toBeTruthy(); expect(sum).toBeTruthy();
     /* les anciennes cartes de bénéfice net et de bénéfice du mois sont masquées : ce sont maintenant des indicateurs */
     expect(hero.style.display).toBe('none'); expect(bmo.style.display).toBe('none');
-    /* seules la carte « Ma journée », la barre de personnalisation et le rappel peuvent précéder le score */
-    let el = sum.previousElementSibling; while (el) { expect(el.matches('.ap, .tdy, .dsa, .bnote, .hero')).toBe(true); el = el.previousElementSibling; }
-    expect(sum.nextElementSibling).toBe(goal);
-    /* l'objectif du mois et les objectifs détaillés sont dans le même cadran */
-    expect(goal.querySelector(':scope > .bobj')).toBeTruthy();
+    /* v78 : les 6 chiffres clés, puis l'objectif du mois et le score côte à côte, puis le grand graphique de janvier à décembre, puis le calendrier */
+    const hb = box.querySelector(':scope > .bhero.bt-g'), duo = hb.previousElementSibling;
+    expect(duo.matches('.bduo.bt-g')).toBe(true); expect(duo.previousElementSibling.matches('.btiles.bt-g')).toBe(true);
+    expect([...duo.children].map(c => c.classList.contains('gcard') ? 'goal' : c.classList.contains('bsum') ? 'sum' : '?')).toEqual(['goal', 'sum']);
+    const mo = hb.querySelector(':scope > .bmain .mo'); expect(mo.children).toHaveLength(12);
+    expect(mo.firstElementChild.dataset.fm).toBe(new Date().getFullYear() + '-01'); expect(mo.lastElementChild.dataset.fm).toBe(new Date().getFullYear() + '-12');
+    expect(hb.nextElementSibling.matches('.bgrid.bt-g')).toBe(true);
+    expect([...hb.nextElementSibling.children].map(c => c.dataset.bk)).toContain('Ventes');
+    expect(box.querySelector('.bobj').style.display).toBe('none');
     app.setCfg({ goal: 0, goalMode: 'net', goalCA: 0 }, true);
   });
   it('le score est présenté en grand, avec le résumé en dessous', () => {
@@ -29,7 +33,7 @@ describe('Bilan : bénéfice net en haut, indicateur du mois, 6 graphiques par o
     expect(sum.querySelector('svg')).toBeTruthy(); expect(sum.querySelector('svg text').textContent).toMatch(/^(\d+|—)$/);
     expect(sum.querySelector('[data-mrep]')).toBeTruthy();
     expect(sum.querySelectorAll('p')).toHaveLength(1);   /* une seule phrase, discrète */
-    expect(sum.style.background).toContain('gradient');
+    expect(sum.style.background).not.toContain('gradient');   /* v75 : plus de rose, couleurs du thème */
   });
   it('indicateur : ventes du mois − frais − prix d\'achat de tout le stock ajouté ce mois-ci', () => {
     const m = loc(), avant = E.monthProfit(app.P, m);
@@ -53,19 +57,20 @@ describe('Bilan : bénéfice net en haut, indicateur du mois, 6 graphiques par o
   });
   it('les 8 nouveaux graphiques sont dans le bon onglet', () => {
     app.renderDash();
-    const attendu = { m: ['D\'où vient chaque euro', 'Marge par mois', 'Bénéfice cumulé du mois'], a: ['Ventes par jour de semaine', 'Ventes semaine par semaine'], s: ['Ancienneté du stock', 'Valeur du stock par catégorie', 'Entrées et sorties par mois'] };
+    const attendu = { m: ['D\'où vient chaque euro', 'Bénéfice cumulé du mois'], c: ['Marge par mois', 'Ventes semaine par semaine'], a: ['Ventes par jour de semaine'], s: ['Ancienneté du stock', 'Valeur du stock par catégorie', 'Entrées et sorties par mois'] };
     Object.entries(attendu).forEach(([tab, L]) => L.forEach(k => { const c = secCard(k); expect(c, k).toBeTruthy(); expect(c.classList.contains('bt-' + tab), k).toBe(true); }));
   });
   it('chaque onglet propose au moins 6 graphiques avec le jeu d\'essai', () => {
     app.renderDash();
-    ['m', 'a', 's'].forEach(tab => { const n = document.querySelectorAll(`#dsh .bgrid.bt-${tab} > .card.bgr`).length; expect(n, tab).toBeGreaterThanOrEqual(tab === 's' ? 4 : 6); });
+    /* v76 : six cartes de Finance sont passées dans « En cours » */
+    Object.entries({ m: 3, a: 2, s: 5, v: 4, t: 4, c: 8 })   /* v82 : « Tes derniers lives » passe dans TikTok, « À relancer » est retiré */.forEach(([tab, min]) => { const n = document.querySelectorAll(`#dsh .bgrid.bt-${tab} > .card.bgr`).length; expect(n, tab).toBeGreaterThanOrEqual(min); });
   });
   it('les graphiques suivent les filtres du Bilan', () => {
     app.renderDash();
-    const tous = secCard('Valeur du stock par catégorie').querySelectorAll('.hb').length;
+    const tous = secCard('Valeur du stock par catégorie').querySelectorAll('.tm > div').length;   /* v80 : pavés */
     const cat = [...new Set(app.P.filter(p => p.statut === 'Disponible').map(p => p.cat).filter(Boolean))][0];
     D.bilSet({ cat }); app.renderDash();
-    const un = secCard('Valeur du stock par catégorie').querySelectorAll('.hb').length;
+    const un = secCard('Valeur du stock par catégorie').querySelectorAll('.tm > div').length;
     expect(tous).toBeGreaterThan(1); expect(un).toBe(1);
   });
 });
@@ -119,12 +124,12 @@ describe('Bilan : onglet Général', () => {
     expect(tuiles[5].dataset.tile).toBe('g-benstock'); expect(tuiles[5].querySelector('span').textContent).toBe(t('bénéfice du mois avec le stock'));
     expect(tuiles[5].querySelector('b').textContent.replace(/\D/g, '')).toBe(new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(Math.round(E.monthProfit(app.P.filter(D.bilOk), loc()).ben)).replace(/\D/g, ''));
   });
-  it('les filtres se trouvent sous les onglets et disparaissent dans « Ma journée »', () => {
+  it('les filtres se trouvent sous les onglets (v73 : plus d\'onglet « Ma journée »)', () => {
     app.renderDash();
     const per = document.getElementById('per');
     expect(per.firstElementChild.classList.contains('btabs')).toBe(true);
     expect(per.querySelector('.bflt [data-p]')).toBeTruthy();
-    expect(document.getElementById('bt5css').textContent).toContain('#per[data-bt="j"] .bflt{display:none}');
+    expect(document.getElementById('bt5css').textContent).not.toContain('data-bt="j"');
   });
 });
 
@@ -186,10 +191,13 @@ describe('Bilan : les indicateurs choisis', () => {
     app.renderDash();
     ['a-pf', 'a-jour', 's-catdom'].forEach(id => { document.querySelector(`#dsh [data-tile="${id}"]`).click(); expect(document.getElementById('shc').querySelectorAll('.hb').length, id).toBeGreaterThan(0); });
   });
-  it('3 graphiques dans Général : score, plateformes, objectifs mois par mois', () => {
+  it('v78 : Vue d\'ensemble = calendrier ; plateformes réunies dans Finance ; score et objectifs mois par mois dans En cours', () => {
     app.renderDash(); const cards = [...document.querySelectorAll('#dsh .bgrid.bt-g > .card.bgr')].map(c => c.dataset.bk);
-    expect(cards).toEqual(['Évolution du score', 'Chiffre d\'affaires par plateforme', 'Objectifs mois par mois']);
-    const pf = document.querySelector('#dsh .bgrid.bt-g [data-bk="Chiffre d\'affaires par plateforme"]'); expect(pf.querySelector('svg circle')).toBeTruthy();
+    expect(cards).toEqual(['Ventes', 'Carte de l\'année']);   /* v81 : carte de l'année à côté du calendrier */
+    const pf = document.querySelector('#dsh .bgrid.bt-m [data-bk="Par plateforme"]'); expect(pf.querySelector('svg circle.arc')).toBeTruthy();
+    expect(pf.querySelectorAll('.pgr[data-dg^="canal|"]').length).toBeGreaterThan(0); expect(pf.querySelector('.pgr .pgv u.p')).toBeTruthy();
+    expect(document.querySelector('#dsh [data-bk="Chiffre d\'affaires par plateforme"]')).toBeNull();
+    ['Évolution du score', 'Objectifs mois par mois'].forEach(k => expect(document.querySelector(`#dsh .bgrid.bt-c [data-bk="${k}"]`), k).toBeTruthy());
     app.setCfg({ objx: { ventes: 1, marge: 10, delai: 90 } }, true); app.renderDash();
     expect(document.querySelector('#dsh [data-bk="Objectifs mois par mois"] table')).toBeTruthy();
     app.setCfg({ objx: {} }, true);

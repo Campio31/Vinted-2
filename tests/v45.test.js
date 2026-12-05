@@ -11,10 +11,10 @@ beforeAll(async () => {
 });
 
 describe('v45 : pastille colis sur Outils', () => {
-  it('la pastille de la barre est sur Outils, plus sur Vente', async () => {
+  it('la pastille de la barre suit l\'outil Colis : sur Vente depuis la v72 (plus d\'onglet Outils)', async () => {
     const bg = $('nbg');
-    expect(bg.closest('button').dataset.v).toBe('tools');
-    expect(document.querySelector('nav [data-v="sales"] .nbg')).toBeNull();
+    expect(bg.closest('button').dataset.v).toBe('sales');
+    expect(document.querySelector('nav [data-v="tools"] .nbg')).toBeNull();
     app.renderAll(); await tick(10);
     const n = app.colisCount();
     expect(bg.hidden).toBe(!n);
@@ -28,7 +28,7 @@ describe('v45 : Bilan', () => {
     nav.go('dash'); app.renderDash(); await tick(30);
     const box = $('dsh'), hero = box.querySelector('.hero'), sum = box.querySelector('.bsum');
     expect(hero).not.toBeNull(); expect(hero.style.display).toBe('none');
-    expect(sum.nextElementSibling.classList.contains('gcard')).toBe(true);
+    expect(box.querySelector('.bduo .gcard')).not.toBeNull(); expect(box.querySelector('.bduo .bsum')).toBe(sum);   /* v78 : l'objectif et le score au-dessus du graphique */
     expect(hero.className).not.toMatch(/bt-[mas]/);
     app.setCfg({ goal: 0, goalMode: 'net', goalCA: 0 }, true);
   });
@@ -67,7 +67,7 @@ describe('v45 : compte en sélection', () => {
   });
 });
 describe('v47 : onglets du Bilan', () => {
-  it('les graphiques sont de petites vignettes sur 3 colonnes : un toucher les ouvre en plein écran', async () => {
+  it('v75 : les cartes sont à leur vraie taille ; le bouton ⤢ ou le titre les ouvre en plein écran', async () => {
     nav.go('dash'); app.renderDash(); await tick(30);
     const box = $('dsh');
     for (const k of ['m', 'a', 's']) {
@@ -81,6 +81,8 @@ describe('v47 : onglets du Bilan', () => {
     }
     const c = box.querySelectorAll('.bgrid.bt-m > .card.bgr')[1], key = c.dataset.bk;
     c.click();
+    expect(c.classList.contains('open')).toBe(false);
+    c.querySelector(':scope > .bge').click();
     expect(c.classList.contains('open')).toBe(true);
     /* plein écran : la feuille de style fixe la carte ouverte sur tout l'écran, avec sa croix */
     const css = document.getElementById('bt5css').textContent;
@@ -93,7 +95,7 @@ describe('v47 : onglets du Bilan', () => {
     $('dsh').querySelector('.bgrid.bt-m > .card.bgr.open .bgx').click();
     expect($('dsh').querySelectorAll('.bgrid.bt-m > .card.bgr.open')).toHaveLength(0);
     /* la touche Échap aussi */
-    $('dsh').querySelector('.bgrid.bt-m > .card.bgr').click();
+    $('dsh').querySelector('.bgrid.bt-m > .card.bgr > h3, .bgrid.bt-m > .card.bgr > .hd').click();
     expect($('dsh').querySelectorAll('.bgrid.bt-m > .card.bgr.open')).toHaveLength(1);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect($('dsh').querySelectorAll('.bgrid.bt-m > .card.bgr.open')).toHaveLength(0);
@@ -101,7 +103,7 @@ describe('v47 : onglets du Bilan', () => {
   it('chaque onglet a sa couleur (classe de l\'onglet sur le Bilan)', async () => {
     nav.go('dash'); app.renderDash(); await tick(30);
     const bar = $('per').querySelector('.btabs');
-    for (const k of ['j', 'g', 'm', 'a', 's']) {
+    for (const k of ['g', 'm', 'a', 's']) {
       bar.querySelector(`[data-bt="${k}"]`).click();
       expect($('dsh').dataset.bt).toBe(k);
       expect($('per').dataset.bt).toBe(k);
@@ -109,7 +111,7 @@ describe('v47 : onglets du Bilan', () => {
     }
     /* chaque onglet a sa propre couleur */
     const css = document.getElementById('bt5css').textContent;
-    ['j', 'g', 'm', 'a', 's'].forEach(k => expect(css.includes(`#dsh[data-bt="${k}"]>`), k).toBe(true));
+    ['g', 'm', 'a', 's'].forEach(k => expect(css.includes(`#dsh[data-bt="${k}"]>`), k).toBe(true));
     expect(new Set(['#7B5CD6', '#D6336C']).size).toBe(2);
     bar.querySelector('[data-bt="g"]').click();
   });
@@ -127,19 +129,19 @@ describe('v47 : onglets du Bilan', () => {
   });
 });
 
-describe('v47 : Ma journée se réduit à tout moment', () => {
-  it('même avec des tâches, on peut réduire la carte, puis la rouvrir', async () => {
-    nav.go('dash'); app.renderDash(); await tick(30);
-    const A = await import('../src/modules/autopilot.js');
-    expect(A.tasksToday().length).toBeGreaterThan(0);
-    const c = $('dsh').querySelector('.ap');
-    expect(c.classList.contains('apdone')).toBe(false);
-    c.querySelector('[data-ap="jclose"]').click(); await tick(20);
-    const r = $('dsh').querySelector('.ap');
-    expect(r.classList.contains('apdone')).toBe(true);
-    expect(r.querySelector('.apok').textContent.trim()).toBe(String(A.tasksToday().length));
-    r.querySelector('[data-ap="jopen"]').click(); await tick(20);
-    expect($('dsh').querySelector('.ap').classList.contains('apdone')).toBe(false);
+/* v74 : « À faire » ne prend plus de place : un bouton dans la barre d'outils, avec une pastille qui suit le nombre de tâches */
+describe('v47 → v74 : pastille « À faire »', () => {
+  it('la pastille du Stock suit ses tâches : une tâche reportée la fait baisser', async () => {
+    nav.go('list'); app.renderAll(); await tick(30);
+    const em = () => $('v-list').querySelector('[data-todo-n="list"]');
+    const n = app.todoCount('list');
+    expect(n).toBeGreaterThan(0);
+    expect(em().textContent).toBe(String(n));
+    app.openTodo('list'); await tick(10);
+    $('shc').querySelector('.apw .apz').click(); await tick(20);
+    expect(app.todoCount('list')).toBe(n - 1);
+    expect(em().textContent).toBe(n - 1 ? String(n - 1) : '');
+    app.setCfg({ apSnooze: {} }); app.renderAll(); $('sheet').hidden = true;
   });
 });
 describe('v48 : flèches des indicateurs', () => {

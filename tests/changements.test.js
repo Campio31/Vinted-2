@@ -22,10 +22,10 @@ describe('onglet Vente', () => {
     nav.go('sales');
     expect($('ttl').textContent).toBe(t('Vente'));
     const sold = app.P.filter(p => p.statut === 'Vendu');
-    const rows = [...document.querySelectorAll('#slst .li')];
+    const rows = [...document.querySelectorAll('#slst [data-sid]')];
     expect(rows.length).toBe(Math.min(60, sold.length));
-    expect(rows.every(r => app.P.find(p => p.id === r.dataset.id).statut === 'Vendu')).toBe(true);
-    const dates = rows.map(r => app.P.find(p => p.id === r.dataset.id).dv);
+    expect(rows.every(r => app.P.find(p => p.id === r.dataset.sid).statut === 'Vendu')).toBe(true);
+    const dates = rows.map(r => app.P.find(p => p.id === r.dataset.sid).dv);
     expect([...dates].sort().reverse()).toEqual(dates);
     expect($('sflt').textContent).toContain(t('Toutes') + ' · ' + sold.length);
   });
@@ -33,9 +33,9 @@ describe('onglet Vente', () => {
   it('cherche par @pseudo, sans indicateur colis dans Vente', () => {
     nav.go('sales');
     $('sq').value = 'lea_m'; $('sq').dispatchEvent(new Event('input'));
-    const rows = [...document.querySelectorAll('#slst .li')];
+    const rows = [...document.querySelectorAll('#slst [data-sid]')];
     expect(rows.length).toBeGreaterThan(0);
-    expect(rows.every(r => app.P.find(p => p.id === r.dataset.id).acheteur === 'lea_m')).toBe(true);
+    expect(rows.every(r => app.P.find(p => p.id === r.dataset.sid).acheteur === 'lea_m')).toBe(true);
     $('sq').value = ''; $('sq').dispatchEvent(new Event('input'));
     document.querySelector('[data-sfadv]').click();
     expect(document.querySelector('[data-fg="st"][data-fv="prep"]')).toBeNull();
@@ -46,7 +46,7 @@ describe('onglet Vente', () => {
 
   it('un clic sur une vente ouvre sa fiche', () => {
     nav.go('sales');
-    document.querySelector('#slst .li').click();
+    document.querySelector('#slst [data-sid]').click();
     expect($('sheet').hidden).toBe(false);
     $('sheet').hidden = true;
   });
@@ -67,7 +67,7 @@ describe('onglet Stock', () => {
 });
 
 describe('Live dans les outils', () => {
-  it('l\'outil Live ouvre l\'ancien écran, avec un retour vers Vente', async () => {
+  it('« Vendre en direct » (en haut de Vente depuis la v72) ouvre l\'écran Live, avec un retour vers Vente', async () => {
     expect(tools.TOOLS.map(x => x.k)).toContain('live');
     await app.openTool('live');
     expect(app.view).toBe('quick');
@@ -93,11 +93,13 @@ describe('Bilan : calendrier, trésorerie et bilan mensuel', () => {
     const card = h.closest('.card');
     const holder = [...card.children].find(el => el.contains(h));
     expect(holder.classList.contains('hd')).toBe(true);
-    /* les graphiques sont des vignettes : un toucher les ouvre en plein écran, la croix les referme */
+    /* v75 : les cartes sont à leur vraie taille ; ⤢ les ouvre en plein écran, la croix les referme */
     expect(card.classList.contains('bgr')).toBe(true);
-    expect(card.parentElement.matches('.bgrid.bt-a')).toBe(true);
+    expect(card.parentElement.matches('.bgrid.bt-g')).toBe(true);   /* v78 : le calendrier est dans la Vue d'ensemble */
     expect(card.classList.contains('open')).toBe(false);
     card.click();
+    expect(card.classList.contains('open')).toBe(false);
+    card.querySelector('.bge').click();
     expect(card.classList.contains('open')).toBe(true);
     card.querySelector('.bgx').click();
     expect(card.classList.contains('open')).toBe(false);
@@ -127,11 +129,10 @@ describe('Bilan : calendrier, trésorerie et bilan mensuel', () => {
     app.cfg = Object.assign({}, app.cfg, { cash: null, cashDate: '' });
   });
 
-  it('le rapport PDF est un bouton en haut du Bilan, à côté des Réglages', async () => {
+  it('v82 : plus de bouton rapport à côté des Réglages (doublon de « Rapports PDF ») ; l\'outil reste ouvrable', async () => {
     nav.go('dash'); app.renderDash();
     expect(document.querySelector('#dsh [data-tool="rapport"]')).toBeNull();
-    expect(document.getElementById('rptb').hidden).toBe(false);
-    expect(document.getElementById('rptb').nextElementSibling.id).toBe('tl');
+    expect(document.getElementById('rptb')).toBeNull();
     await app.openTool('rapport');
     expect($('shc').textContent).toContain(t('Bilan mensuel'));
     $('sheet').hidden = true;

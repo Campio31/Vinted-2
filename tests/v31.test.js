@@ -47,19 +47,17 @@ describe('Stock : fenêtre de filtres', () => {
 
 describe('Vente : fenêtre de filtres et indicateurs', () => {
   it('filtre par plateforme et période', async () => {
-    nav.go('sales'); app.salesFilter('all'); await tick(30);
-    expect($('ssum').querySelector('.sgt')).toBeTruthy();
-    const tout = $('slst').querySelectorAll('.li').length;
+    nav.go('sales'); app.salesFilter('all'); await tick(30);    const tout = $('slst').querySelectorAll('[data-sid]').length;
     $('sflt').querySelector('[data-sfadv]').click(); await tick(10);
     const pf = [...$('shc').querySelectorAll('[data-fg="pf"]')];
     expect(pf.length).toBeGreaterThan(1);
     pf[0].click(); await tick(20);
-    const n = $('slst').querySelectorAll('.li').length;
+    const n = $('slst').querySelectorAll('[data-sid]').length;
     expect(n).toBeGreaterThan(0);
     expect(n).toBeLessThan(tout);
     expect($('slst').querySelector('.fact [data-fclr="pf"]')).toBeTruthy();
     $('shc').querySelector('#fl_rs').click(); await tick(20);
-    expect($('slst').querySelectorAll('.li').length).toBe(tout);
+    expect($('slst').querySelectorAll('[data-sid]').length).toBe(tout);
   });
 });
 
@@ -72,8 +70,9 @@ describe('Bilan : toutes les cartes se replient', () => {
       const h = card.querySelector('h3[data-sec]');
       expect(h, k).toBeTruthy();
       expect(card.classList.contains('bgr'), k).toBe(true);
-      card.click();
+      card.querySelector('.bge').click();
       expect(card.classList.contains('open'), k).toBe(true);
+      card.querySelector('.bgx').click();
     }
   });
 });
@@ -82,7 +81,7 @@ describe('Réglages : cartes repliées, objectifs et export fusionnés', () => {
   it('tout est replié sauf le compte, et un titre déplie la carte', async () => {
     localStorage.removeItem('setOpen');
     nav.go('set'); app.renderSet(); await tick(30);
-    for (const id of ['lgc', 'thc', 'cfgc', 'cptc', 'bkc', 'xic', 'abo']) expect($(id).classList.contains('shut'), id).toBe(true);
+    for (const id of ['affc', 'cfgc', 'objc', 'cptc', 'bkc', 'xic', 'abo']) expect($(id).classList.contains('shut'), id).toBe(true);
     expect($('acc').classList.contains('shut')).toBe(false);
     expect($('sy').classList.contains('shut')).toBe(false);
     $('cfgc').querySelector('h3').click();
@@ -97,10 +96,10 @@ describe('Réglages : cartes repliées, objectifs et export fusionnés', () => {
     expect($('xic').querySelectorAll('h3').length).toBe(1);
   });
 
-  it('Objectifs et coûts : quatre blocs, mêmes champs, frais d\'exemple', () => {
+  it('Objectifs et coûts : six blocs, mêmes champs, frais d\'exemple', () => {
     app.setCfg({ emb: 0.5, port: 0, comV: 10, pf1: '', pf2: '' });
     nav.go('set'); app.renderSet();
-    expect($('cfgc').querySelectorAll('.cg').length).toBe(4);
+    expect($('cfgc').querySelectorAll('.cg').length).toBe(5); expect($('objc').querySelectorAll('.cg').length).toBe(1);
     for (const id of ['c_goal', 'c_goalY', 'c_emb', 'c_port', 'c_pf1', 'c_pf2', 'c_comV', 'c_comT', 'c_roi', 'c_minM']) expect($(id), id).toBeTruthy();
     expect($('cfgc').querySelector('.cprev').textContent).toMatch(/20/);
   });
@@ -178,11 +177,14 @@ describe('Rapports PDF : ventes du mois et rapport fiscal', () => {
     app.P = app.P.filter(p => !p.id.startsWith('v31-'));
   });
 
-  it('Ligne fiscale propose le rapport en PDF', async () => {
-    await app.openTool('fisc'); await tick(20);
-    expect($('fs_pdf')).toBeTruthy();
-    $('fs_pdf').click(); await tick(20);
+  it('le rapport fiscal sert aussi à marquer la période déclarée (v88)', async () => {
+    app.openRapports('fisc'); await tick(20);
     expect($('rp_pdf_f')).toBeTruthy();
+    const k0 = Object.keys(app.cfg.fiscDeclared || {}).length;
+    $('rp_dec').click(); await tick(20);
+    expect(Object.keys(app.cfg.fiscDeclared || {}).length).toBe(k0 + 1);
+    $('rp_dec').click(); await tick(20);
+    expect(Object.keys(app.cfg.fiscDeclared || {}).length).toBe(k0);
   });
 });
 
@@ -247,7 +249,7 @@ describe('Commande vocale : tout faire à la voix', () => {
   it('ouvre un outil et le rapport fiscal', async () => {
     $('mic').click(); await tick(20);
     await dire('ouvre la ligne fiscale'); await tick(20);
-    expect($('fs_p')).toBeTruthy();
+    expect(document.getElementById('dsh').dataset.bt).toBe('f');
     $('mic').click(); await tick(20);
     await dire('rapport fiscal'); await tick(20);
     expect($('rp_pdf_f')).toBeTruthy();
@@ -262,4 +264,3 @@ describe('Commande vocale : tout faire à la voix', () => {
     expect(v.pv).toBe(18);
   });
 });
-

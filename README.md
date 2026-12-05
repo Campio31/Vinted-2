@@ -2,6 +2,10 @@
 
 Application installable (PWA) en JavaScript, sans framework. Le code est découpé en modules, construit avec Vite et vérifié automatiquement avant chaque publication.
 
+## Version test et version publiée
+
+Un second site (dépôt dont le nom finit par -test) sert à essayer chaque nouveauté avec des données séparées ; quand il te convient, tu publies les mêmes fichiers sur le site principal. Voir docs/TEST.md.
+
 ## Si tu veux publier sans rien installer
 
 Lis `docs/PUBLIER.md` : tu envoies ces fichiers sur GitHub, et GitHub vérifie puis publie le site tout seul. Si la vérification échoue, **l'ancienne version reste en ligne**.

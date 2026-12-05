@@ -4,66 +4,50 @@ import { app } from '../src/state.js';
 
 const visibles = () => [...document.getElementById('dsh').children].filter(el => el.style.display !== 'none');
 const cfg = p => { app.cfg = Object.assign({}, app.cfg, p); };
+const strip = v => [...document.querySelectorAll(`#v-${v} > .tstrip [data-tool]`)].map(b => b.dataset.tool);
 
+/* v72 : plus d'onglet Outils. Les outils sont en haut de Stock, Vente et Bilan, le 5e onglet est « Extension » ; le mode simple ou avancé se choisit dans les Réglages. */
 describe('mode simple et avancé', () => {
   beforeAll(async () => { await demarrer(120); });
 
-  it('mode avancé (défaut) : tous les outils, comme avant', async () => {
-    const { TOOLS } = await import('../src/modules/tools-index.js');
-    expect(app.cfg.mode).not.toBe('simple');
-    expect(app.toolsView().list).toHaveLength(TOOLS.length);
+  it('chaque onglet a ses outils, dans les deux modes', async () => {
+    const nav = await import('../src/modules/nav.js');
+    for (const mode of ['avance', 'simple']) {
+      cfg({ mode, onb: { statut: 'micro', canal: 'both', obj: 'vivre' } });
+      nav.go('list'); expect(strip('list')).toEqual(['qr', 'vintage', 'fiches']);
+      nav.go('sales'); expect(strip('sales')).toEqual(['live', 'colis', 'buyers']);
+      nav.go('dash'); expect(strip('dash')).toEqual(['rapport', 'wrapped', 'trophees', 'lives', 'setup']);
+    }
+    expect(app.toolsView().list.map(x => x.k)).toEqual(['qr', 'vintage', 'fiches', 'live', 'colis', 'buyers', 'rapport', 'wrapped', 'trophees', 'lives', 'setup', 'vinted', 'tiktok']);
   });
 
-  it('les 6 outils majeurs sont fixes, dans les deux modes', async () => {
-    const { TOOLS } = await import('../src/modules/tools-index.js');
-    const ATTENDU = ['colis', 'trophees', 'qr', 'vintage', 'buyers', 'rapport'];
-    cfg({ mode: 'simple', onb: { statut: 'part', canal: 'vinted', obj: 'comp' } });
-    expect(app.essentials()).toEqual(ATTENDU);
-    cfg({ mode: 'simple', onb: { statut: 'micro', canal: 'both', obj: 'vivre' } });
-    expect(app.essentials()).toEqual(ATTENDU);
-    expect(app.toolsView().list).toHaveLength(TOOLS.length);
-  });
-
-  it('l\'onglet Outils : 6 grandes tuiles, puis tous les autres en liste compacte, dans les deux modes', async () => {
-    const { TOOLS, openTools } = await import('../src/modules/tools-index.js');
+  it('l\'onglet Extension : les deux extensions seulement', async () => {
+    const { openTools } = await import('../src/modules/tools-index.js');
     openTools();
     expect(app.view).toBe('tools');
-    expect(document.querySelectorAll('#tv .tool')).toHaveLength(6);
-    expect(document.querySelectorAll('#tv .tool2')).toHaveLength(TOOLS.length - 6);
-    document.querySelector('#tv [data-mode="avance"]').click();
-    expect(app.cfg.mode).toBe('avance');
-    expect(document.querySelectorAll('#tv .tool')).toHaveLength(6);
-    expect(document.querySelectorAll('#tv .tool, #tv .tool2')).toHaveLength(TOOLS.length);
+    expect([...document.querySelectorAll('#tv .tool')].map(b => b.dataset.tool)).toEqual(['vinted', 'tiktok']);
+  });
+
+  /* v74 : plus de choix mode simple ou avancé dans les Réglages : le Bilan complet s'affiche toujours */
+  it('les Réglages n\'ont plus le choix mode simple ou avancé', async () => {
+    const nav = await import('../src/modules/nav.js');
+    nav.go('set'); app.renderHelp();
+    expect(document.querySelector('#v-set [data-omode]')).toBeNull();
+    expect(document.querySelector('#tutc [data-owel]')).not.toBeNull();
   });
 });
-describe('écran « Aujourd\'hui »', () => {
-  it('montre 4 cases, cohérentes avec le stock', async () => {
-    const { todayData, todayHTML } = await import('../src/modules/simple-mode.js');
-    const d = todayData();
-    const h = document.createElement('div'); h.innerHTML = todayHTML();
-    expect(h.querySelectorAll('.tdt')).toHaveLength(4);
-    expect(d.toPub).toBe(app.P.filter(p => p.statut === 'Disponible' && !p.pub).length);
-    expect(d.stale).toBeLessThanOrEqual(app.P.filter(p => p.statut === 'Disponible').length);
-  });
-
-  it('mode simple : seul « Aujourd\'hui » est visible, le bilan complet au clic', () => {
-    cfg({ mode: 'simple' });
-    app.renderDash();
-    let v = visibles();
-    expect(v.filter(el => el.classList.contains('tdy'))).toHaveLength(1);
-    expect(v.filter(el => !el.classList.contains('tdy') && el.tagName !== 'BUTTON')).toHaveLength(0);
-    document.querySelector('#dsh [data-td="full"]').click();
-    v = visibles();
-    expect(v.length).toBeGreaterThan(5);
-    document.querySelector('#dsh [data-td="compact"]').click();
-    expect(visibles().filter(el => !el.classList.contains('tdy') && el.tagName !== 'BUTTON')).toHaveLength(0);
-  });
-
-  it('mode avancé : « Aujourd\'hui » s\'ajoute en haut, le reste du bilan reste là', () => {
-    cfg({ mode: 'avance' });
-    app.renderDash();
-    expect(document.getElementById('dsh').firstElementChild.classList.contains('tdy')).toBe(true);
-    expect(visibles().length).toBeGreaterThan(5);
+describe('Bilan complet, sans « Aujourd\'hui » (v74)', () => {
+  it('dans les deux modes, le Bilan complet s\'affiche directement, avec les onglets', async () => {
+    const nav = await import('../src/modules/nav.js');
+    for (const mode of ['simple', 'avance']) {
+      cfg({ mode }); nav.go('dash'); app.renderDash();
+      expect(document.querySelector('#dsh .tdt, #dsh [data-td="full"], #dsh [data-td="compact"]'), mode).toBeNull();
+      expect(document.querySelector('#dsh > .ap'), mode).toBeNull();
+      expect(document.getElementById('per').style.display, mode).toBe('');
+      expect(document.querySelectorAll('#per .btabs [data-bt]').length, mode).toBe(8);   /* v76 : + « En cours » ; v82 : + Vinted et TikTok ; v86 : + Fiscal */
+      expect(visibles().length, mode).toBeGreaterThan(5);
+    }
+    expect(document.querySelector('#v-dash > .tstrip .tdo')).not.toBeNull();
   });
 
   it('un compte avec du stock ne reçoit pas l\'accueil', async () => {

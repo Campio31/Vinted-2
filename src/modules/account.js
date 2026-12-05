@@ -1,4 +1,4 @@
-﻿import { app } from '../state.js';
+import { app } from '../state.js';
 import { $, esc } from './core.js';
 import { tx } from './storage.js';
 import { VER } from './proofs.js';
@@ -16,7 +16,7 @@ export function renderAccount() {
   const keepTyped = $('ac_t') ? $('ac_t').value : '';
   c.innerHTML = `<h3>${t('Mon compte et mes données')}</h3>
    <p class="sub">${logged ? t('Connecté : {e}', { e: esc(app.user.email || '') }) + '. ' : ''}${t('Tu peux emporter toutes tes données quand tu veux, ou tout effacer.')}</p>
-   <div class="acts"><button type="button" class="btn sec" id="ac_exp">${t('Exporter toutes mes données')}</button></div>
+   <div class="acts"><button type="button" class="lnk" data-setgo="xic">${t('Exporter ou importer mes données')} ›</button></div>
    ${asking ? `<div class="warn" style="margin-top:12px"><b>${logged ? t('Supprimer mon compte') : t('Effacer les données de cet appareil')}</b><br>${logged ? t('Ton compte, ton stock, tes ventes, tes photos et tes réglages seront supprimés du serveur et de cet appareil. Impossible de revenir en arrière : exporte tes données avant.') : t('Ton stock, tes ventes, tes photos et tes réglages seront effacés de cet appareil. Impossible de revenir en arrière : exporte tes données avant.')}</div>
       <label class="l" for="ac_t" style="margin-top:12px">${t('Tape SUPPRIMER pour confirmer')}</label><input type="text" id="ac_t" autocomplete="off" autocapitalize="characters" value="${esc(keepTyped)}">
       <div class="acts two"><button type="button" class="btn red" id="ac_go" disabled>${t('Supprimer définitivement')}</button><button type="button" class="btn sec" id="ac_no">${t('Annuler')}</button></div><div class="hint" id="ac_m" role="alert"></div>`
@@ -28,10 +28,10 @@ export function renderAccount() {
 function renderAbout() {
   const c = $('abo'); if (!c) return;
   const mail = (window.STOCK_CONFIG || {}).feedbackEmail || '';
-  c.innerHTML = `<h3>${t('À propos de Max')}</h3>
+  c.innerHTML = `<h3>${t('À propos de Syno')}</h3>
    <div class="kv" style="grid-template-columns:auto 1fr"><dt>${t('Version')}</dt><dd>${esc(VER)} · ${esc(typeof __RELEASE__ === 'string' ? __RELEASE__ : '')}</dd><dt>${t('Contact')}</dt><dd>${mail ? `<a href="mailto:${esc(mail)}">${esc(mail)}</a>` : `<button type="button" class="lnk" id="ab_idee">${t('Écrire ou proposer une idée')}</button>`}</dd></div>
    <div class="acts two"><a class="btn sec" href="confidentialite.html" target="_blank" rel="noopener">${t('Confidentialité')}</a><a class="btn sec" href="conditions.html" target="_blank" rel="noopener">${t('Conditions d\'utilisation')}</a></div>
-   <p class="sub" style="margin-top:12px">${t('Les calculs fiscaux et de rentabilité de Max sont des estimations, pas un conseil fiscal ou comptable.')}</p>`;
+   <p class="sub" style="margin-top:12px">${t('Les calculs fiscaux et de rentabilité de Syno sont des estimations, pas un conseil fiscal ou comptable.')}</p>`;
 }
 
 async function removeCloudPhotos() {

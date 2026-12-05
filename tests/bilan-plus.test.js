@@ -32,9 +32,9 @@ describe('Bilan : comparer deux périodes', () => {
     const s = X.periodStats(app.P, { a: m + '-01', b: m + '-28' });
     expect(s.n).toBeGreaterThanOrEqual(2); expect(s.ca).toBeGreaterThanOrEqual(100); expect(s.nAdded).toBeGreaterThanOrEqual(2);
   });
-  it('la carte est dans l\'onglet Finances, change de période et se rappelle', () => {
+  it('v76 : la carte est dans l\'onglet « En cours », change de période et se rappelle', () => {
     app.renderDash();
-    const c = secCard('Comparer deux périodes'); expect(c).toBeTruthy(); expect(c.classList.contains('bt-m')).toBe(true);
+    const c = secCard('Comparer deux périodes'); expect(c).toBeTruthy(); expect(c.classList.contains('bt-c')).toBe(true);
     const sel = c.querySelector('[data-cmp="b"]'); sel.value = 'l2m'; sel.dispatchEvent(new Event('change', { bubbles: true }));
     expect(JSON.parse(localStorage.getItem('bcmp')).b).toBe('l2m');
     expect(c.querySelector('.bcmpb table')).toBeTruthy();
@@ -51,8 +51,8 @@ describe('Bilan : saisonnalité', () => {
     const s = X.seasonData(L);
     expect(s).toHaveLength(12); expect(s[2].years).toBe(2); expect(s[2].ca).toBe(200); expect(s[6].ca).toBe(50); expect(s[0].ca).toBe(0);
   });
-  it('la carte existe dans l\'onglet Finances', () => {
-    app.renderDash(); const c = secCard('Saisonnalité'); expect(c).toBeTruthy(); expect(c.classList.contains('bt-m')).toBe(true);
+  it('v76 : la carte existe dans l\'onglet « En cours »', () => {
+    app.renderDash(); const c = secCard('Saisonnalité'); expect(c).toBeTruthy(); expect(c.classList.contains('bt-c')).toBe(true);
   });
 });
 
@@ -81,10 +81,10 @@ describe('Bilan : objectifs par indicateur', () => {
 });
 
 describe('Bilan : résumé en une phrase et rappel du rapport', () => {
-  it('le résumé est en haut, avant le bénéfice net, et dit où en est le mois', () => {
+  it('le résumé suit l\'objectif, sous le grand graphique, et dit où en est le mois', () => {
     app.setCfg({ goal: 800, goalMode: 'net', goalCA: 0 }, true); app.renderDash(); const box = document.getElementById('dsh'), goal = box.querySelector('.gcard'), sum = box.querySelector('.bsum');
     expect(sum).toBeTruthy();
-    expect(sum.compareDocumentPosition(goal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(goal.compareDocumentPosition(sum) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); expect(sum.closest('.bduo')).toBeTruthy();
     app.setCfg({ goal: 0, goalMode: 'net', goalCA: 0 }, true);
     expect(sum.querySelector('[data-mrep]')).toBeTruthy(); expect(X.summarySentence().length).toBeGreaterThan(15);
     expect(X.summarySentence()).not.toMatch(/undefined|NaN|\{[a-z]\}/);
@@ -123,7 +123,7 @@ describe('Analyse de chaque ballot', () => {
   it('un ballot inconnu ne renvoie rien ; la fiche s\'ouvre depuis le Bilan', () => {
     expect(X.ballotDetail('nope')).toBeNull(); faire(); app.renderDash();
     const row = document.querySelector('#dsh [data-ballot="Ballot test"]'); expect(row).toBeTruthy();
-    const carte = row.closest('.bgr'); expect(carte.classList.contains('open')).toBe(false); carte.click();   /* d'abord on agrandit la vignette */
+    const carte = row.closest('.bgr'); expect(carte.classList.contains('open')).toBe(false); carte.querySelector('.bge').click();   /* la carte est à sa vraie taille ; ⤢ l'agrandit */
     expect(carte.classList.contains('open')).toBe(true); row.click();
     const s = document.getElementById('shc'); expect(s.textContent).toContain('Ballot test'); expect(s.querySelectorAll('.card').length).toBeGreaterThanOrEqual(3);
   });
@@ -185,12 +185,13 @@ function faireBallot() {
 }
 
 describe('Général : couleur de l\'onglet et objectifs mieux présentés', () => {
-  it('Général n\'a plus de fond noir : cadran clair rose poudré, texte prune', () => {
+  it('v75 : Vue d\'ensemble sobre, sans rose, aux couleurs du thème', () => {
     app.renderDash();
     const css = document.getElementById('bt5css').textContent;
-    expect(css).toContain('#dsh[data-bt="g"] .gcard{background:linear-gradient(135deg,#FFF7F9,#FBEAF0);color:#3B1F2B');
+    expect(css).not.toMatch(/FBEAF0|FCE7F0|F1D5DF/);
     expect(css).not.toContain('--hero:#C9235F');
-    expect(css).toContain('.gcard>.bobj');
+    expect(css).toContain('.bside');
+    expect(document.querySelector('#dsh .bsum').getAttribute('style')).not.toMatch(/FBEAF0|FFF7F9/);
   });
   it('chaque objectif détaillé a son anneau, sa valeur et son état', () => {
     app.setCfg({ objx: { ventes: 10, marge: 50, delai: 30 } }, true); app.renderDash();

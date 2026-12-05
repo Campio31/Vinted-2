@@ -57,6 +57,7 @@ describe('ventes finalisées : chiffre d\'affaires à déclarer', () => {
     expect(fin.pendingSales().map(x => x.id)).toContain('v29-f');
     const ouvre = async () => { await app.openTool('fisc'); await tick(20); };
     await ouvre();
+    app.openRapports('fisc'); await tick(20);
     expect($('shc').textContent).toMatch(/pas encore finalis|not finalized yet/i);
     $('sheet').hidden = true;
     app.finalize([p]);
@@ -91,7 +92,7 @@ describe('ventes finalisées : chiffre d\'affaires à déclarer', () => {
     app.P.push(vente('v29-i'), vente('v29-j'));
     app.salesFilter('fin'); nav.go('sales'); await tick(30);
     expect(document.querySelector('#sflt .fbtn.on')).not.toBeNull();
-    expect(document.querySelectorAll('#slst .li').length).toBeGreaterThanOrEqual(2);
+    expect(document.querySelectorAll('#slst [data-sid]').length).toBeGreaterThanOrEqual(2);
     document.querySelector('[data-sfin]').click(); await tick(20);
     expect(fin.pendingSales().filter(x => x.id.startsWith('v29-'))).toEqual([]);
     app.salesFilter('all'); nettoie();
